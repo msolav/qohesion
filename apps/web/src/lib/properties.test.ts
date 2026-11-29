@@ -36,6 +36,16 @@ describe("propertiesOf", () => {
       }
     }
   });
+  it("says when anyone can join, and under which conditions", () => {
+    const row = (e: PropertyInput["enrollment"]) => propertiesOf("en", { ...base, lateRoll: true, ...(e ? { enrollment: e } : {}) }).find((r) => r.id === "roll");
+    expect(row(undefined)?.badges).toEqual(["List can grow"]);
+    const open = row({ open: true, code: "x", domains: ["example.org", "coop.example"] });
+    expect(open?.badges).toEqual(["Open to join"]);
+    expect(open?.text.join(" ")).toContain("access code");
+    expect(open?.text.join(" ")).toContain("example.org, coop.example");
+    // The access code itself is never part of a rule shown to participants.
+    expect(open?.text.join(" ")).not.toContain("\"x\"");
+  });
   it("says what participants are asked to enter, and says so when nothing is", () => {
     expect(propertiesOf("en", base).find((r) => r.id === "identity")?.badges).toEqual(["Nothing asked"]);
     const asked = propertiesOf("en", { ...base, anonymity: "named", collect: { name: "required", reference: "optional" }, referenceLabel: "Unit" }).find((r) => r.id === "identity");

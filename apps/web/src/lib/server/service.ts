@@ -24,6 +24,7 @@ import { APPROVAL_SCHEMA, ApprovalStore, type ApprovalKind, type ApprovalRequest
 import { GOVERNANCE_SCHEMA, GovernanceLog, type GovernanceRecord } from "./governance.js";
 import { DEFAULT_COLLECT, DEFAULT_DISCLOSURE, asksAnything, digestOfDisclosure, isAsk, isEmailMode, isNameMode, isReferenceMode, readCollect, readDisclosure, showsNobody, signatoryLabel, type Collect, type Disclosure } from "../disclosure.js";
 import { parseRollText, rollAddresses } from "../roll-line.js";
+import { MAX_ENROLL_CODE, MAX_ENROLL_DOMAINS, NO_ENROLLMENT, domainAllowed, isDomain, readEnrollment, type Enrollment } from "../enrollment.js";
 import { accessTo, isAnonymity, isAudience, isTiming, type Access, type Anonymity, type PollStatus, type ResultsAudience, type ResultsTiming, type Viewer } from "../results-rules.js";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -199,6 +200,8 @@ export interface Poll {
   readonly paged: boolean;
   /** Administrators may keep adding participants after the poll opens (they are marked as late). Stated to voters. */
   readonly lateRoll: boolean;
+  /** Whether anyone holding the join link may add an address to the roll, with the checks that narrow who may. */
+  readonly enrollment: Enrollment;
   /** How a named poll shows each signatory in its list of answers. Null for a poll made before this was a setting. */
   readonly disclosure: Disclosure | null;
   /** What voters are asked to give when they vote: their name, a reference such as a door number. Never for an anonymous poll. */
@@ -279,6 +282,8 @@ export interface PollInput {
   readonly lockCancel: boolean;
   readonly paged: boolean;
   readonly lateRoll: boolean;
+  /** Open enrollment. Absent: closed, only addresses typed by administrators. */
+  readonly enrollment?: Enrollment;
   /** How the list of signatories of a named poll reads. Absent: the default. */
   readonly disclosure?: Disclosure;
   /** What voters are asked to give when they vote. Absent: nothing. */
@@ -408,6 +413,7 @@ export class Service {
     addIfMissing("polls", columns, "lock_cancel", "INTEGER NOT NULL DEFAULT 0");
     addIfMissing("polls", columns, "paged", "INTEGER NOT NULL DEFAULT 1");
     addIfMissing("polls", columns, "late_roll", "INTEGER NOT NULL DEFAULT 1");
+    addIfMissing("polls", columns, "enrollment", "TEXT");
     addIfMissing("polls", columns, "org_name", "TEXT");
     addIfMissing("polls", columns, "approval_json", "TEXT");
     addIfMissing("spaces", names("spaces"), "approval_rule", "TEXT NOT NULL DEFAULT 'none'");
@@ -636,6 +642,8 @@ export class Service {
       ...(asksAnything(poll.collect) ? { collect: poll.collect, referenceLabel: poll.referenceLabel } : {}),
       // Only when it differs from what the anonymity gives by default, so that earlier polls keep their digest.
       ...(poll.emailReceipt !== (poll.anonymity === "named") ? { emailReceipt: poll.emailReceipt } : {}),
+      // Only when the poll has a join page, so that earlier polls keep their digest. The code is kept as a hash.
+      ...(poll.enrollment.open ? { enrollment: { domains: poll.enrollment.domains, code: poll.enrollment.code === "" ? "" : sha256hex(poll.enrollment.code) } } : {}),
       // Only when the roll hides who has voted, so that earlier polls keep their digest.
       ...(poll.showVoted ? {} : { showVoted: false }),
     };
@@ -671,7 +679,8 @@ export class Service {
     const poll = this.pollFor(session, pollId);
     if (!poll) return problem("not_found");
     if (poll.status !== "draft") return problem("locked");
-    if (Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0) === 0) return problem("roll_empty");
+    // A poll with a join page can start with nobody listed: people add themselves once it is open.
+    if (!poll.enrollment.open && Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0) === 0) return problem("roll_empty");
     if (poll.closesAt !== null && Date.parse(poll.closesAt) <= this.#now().getTime()) return problem("closes_past");
     const content = this.#pollContent(poll);
     const request = this.#approvals.propose(poll.spaceId, { keyId: session.keyId, label: session.label }, "publish_poll", poll.id, content.digest, { fields: content.fields, rollDigest: content.rollDigest });
@@ -974,6 +983,7 @@ export class Service {
       lockCancel: r["lock_cancel"] === 1,
       paged: r["paged"] !== 0,
       lateRoll: r["late_roll"] !== 0,
+      enrollment: readEnrollment(typeof r["enrollment"] === "string" ? r["enrollment"] : null),
       disclosure: typeof r["disclosure"] === "string" ? readDisclosure(r["disclosure"]) : null,
       collect: typeof r["collect"] === "string" ? readCollect(r["collect"]) : DEFAULT_COLLECT,
       referenceLabel: typeof r["reference_label"] === "string" ? r["reference_label"] : "",
@@ -1041,6 +1051,15 @@ export class Service {
       if (asksAnything(input.collect) && input.anonymity === "secret" && input.showVoted === false) return "collect_needs_identity";
     }
     if ((input.referenceLabel ?? "").length > 40) return "reference_label_too_long";
+    if (input.enrollment) {
+      const e = input.enrollment;
+      if (e.code.length > MAX_ENROLL_CODE) return "enroll_code_too_long";
+      if (e.domains.length > MAX_ENROLL_DOMAINS || !e.domains.every(isDomain)) return "enroll_domain_invalid";
+      // People join after the poll opens, so the roll must be allowed to grow.
+      if (e.open && !input.lateRoll) return "enroll_needs_late_roll";
+      // Turnout and thresholds are shares of the roll, which keeps growing: one early voter would be a full turnout.
+      if (e.open && (input.rules.turnoutPercent !== null || input.rules.threshold !== null)) return "enroll_rules_conflict";
+    }
     if (input.autoReminder !== "none" && !input.reminderPermission) return "attestation_required";
     if (input.autoReminder !== "none" && input.anonymity === "secret" && input.showVoted === false) return "reminder_needs_voters_known";
     if (!Number.isInteger(input.keyThreshold) || input.keyThreshold < 1 || input.keyThreshold > 20) return "invalid_threshold";
@@ -1127,9 +1146,9 @@ export class Service {
     const id = this.#id();
     this.#transaction(() => {
       this.#run(
-        `INSERT INTO polls (id, space_id, title, question, description, kind, options, status, timing, audience, theme, opens_at, closes_at, close_rules, allow_change, encrypted, counted, mark_fill, anonymity, i18n, auto_reminder, auto_reminder_by, publish_count, lock_cancel, key_threshold, paged, late_roll, disclosure, collect, reference_label, receipt_email, show_voted, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        id, session.spaceId, input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, this.#iso(),
+        `INSERT INTO polls (id, space_id, title, question, description, kind, options, status, timing, audience, theme, opens_at, closes_at, close_rules, allow_change, encrypted, counted, mark_fill, anonymity, i18n, auto_reminder, auto_reminder_by, publish_count, lock_cancel, key_threshold, paged, late_roll, enrollment, disclosure, collect, reference_label, receipt_email, show_voted, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, session.spaceId, input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, this.#iso(),
       );
       this.#writeQuestions(id, input);
       this.#log(id, session, "created", "");
@@ -1146,8 +1165,8 @@ export class Service {
     const error = this.#validatePoll(input);
     if (error) return problem(error);
     this.#run(
-      "UPDATE polls SET title = ?, question = ?, description = ?, kind = ?, options = ?, timing = ?, audience = ?, theme = ?, opens_at = ?, closes_at = ?, close_rules = ?, allow_change = ?, encrypted = ?, counted = ?, mark_fill = ?, anonymity = ?, i18n = ?, auto_reminder = ?, auto_reminder_by = ?, publish_count = ?, lock_cancel = ?, key_threshold = ?, paged = ?, late_roll = ?, disclosure = ?, collect = ?, reference_label = ?, receipt_email = ?, show_voted = ? WHERE id = ?",
-      input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, pollId,
+      "UPDATE polls SET title = ?, question = ?, description = ?, kind = ?, options = ?, timing = ?, audience = ?, theme = ?, opens_at = ?, closes_at = ?, close_rules = ?, allow_change = ?, encrypted = ?, counted = ?, mark_fill = ?, anonymity = ?, i18n = ?, auto_reminder = ?, auto_reminder_by = ?, publish_count = ?, lock_cancel = ?, key_threshold = ?, paged = ?, late_roll = ?, enrollment = ?, disclosure = ?, collect = ?, reference_label = ?, receipt_email = ?, show_voted = ? WHERE id = ?",
+      input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, pollId,
     );
     this.#writeQuestions(pollId, input);
     const next = this.getPoll(pollId);
@@ -1237,6 +1256,40 @@ export class Service {
       }
     });
     return ok({ added, duplicates, rejected });
+  }
+
+  /**
+   * Someone holding the join link asks to be on the roll. The checks are those of the poll: it is open, it has a join
+   * page, the code and the domain match. The personal link is returned to be sent to the address and nowhere else, which
+   * is what verifies the address. An address already on the roll gets its own link again, so a lost message can be asked for twice.
+   */
+  enroll(pollId: string, address: string, code: string): Result<{ poll: Poll; id: number; address: string; token: string; created: boolean }> {
+    const poll = this.getPoll(pollId);
+    if (!poll || poll.status === "draft") return problem("not_found");
+    if (!poll.enrollment.open) return problem("enroll_not_offered");
+    if (poll.status !== "open") return problem("enroll_not_open");
+    const wanted = poll.enrollment.code;
+    if (wanted !== "" && !timingSafeEqual(createHash("sha256").update(code.trim()).digest(), createHash("sha256").update(wanted).digest())) return problem("enroll_code_wrong");
+    const check = checkAddress(address);
+    if (!check.ok || !check.normalized) return problem(check.issue?.code === "disposable" ? "enroll_address_disposable" : "enroll_address_invalid");
+    const parsed = parseAddress(address);
+    const shown = parsed ? `${parsed.local.toLowerCase()}@${parsed.domain}` : check.normalized;
+    if (!domainAllowed(shown, poll.enrollment.domains)) return problem("enroll_domain_refused");
+    const fingerprint = this.#fingerprint(check.normalized);
+    const token = this.#token(pollId, fingerprint);
+    const existing = this.#one("SELECT id FROM roll WHERE poll_id = ? AND fingerprint = ?", pollId, fingerprint);
+    if (existing) return ok({ poll, id: Number(existing["id"]), address: shown, token, created: false });
+    const count = Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0);
+    if (count >= MAX_ROLL) return problem("enroll_full");
+    this.#transaction(() => {
+      this.#run(
+        "INSERT INTO roll (poll_id, address, name, fingerprint, token_hash, status, late, added_at) VALUES (?, ?, NULL, ?, ?, 'listed', 1, ?)",
+        pollId, shown, fingerprint, sha256hex(token), this.#iso(),
+      );
+      this.#log(pollId, "join page", "roll_joined", "1");
+    });
+    const made = this.#one("SELECT id FROM roll WHERE poll_id = ? AND fingerprint = ?", pollId, fingerprint);
+    return ok({ poll, id: Number(made?.["id"] ?? 0), address: shown, token, created: true });
   }
 
   /** Removes an address from a draft's roll. After opening, the roll only grows. */
@@ -1407,7 +1460,7 @@ export class Service {
   /** Freezes the roll and opens the poll. Used by an administrator opening it and by a scheduled opening. */
   #openNow(poll: Poll, at: string, who: Session | string): Result<null> {
     const fingerprints = this.#all("SELECT fingerprint FROM roll WHERE poll_id = ?", poll.id).map((r) => String(r["fingerprint"]));
-    if (fingerprints.length === 0) return problem("roll_empty");
+    if (fingerprints.length === 0 && !poll.enrollment.open) return problem("roll_empty");
     const frozen = freezeRoll(fingerprints);
     this.#run("UPDATE polls SET status = 'open', opened_at = ?, roll_code = ?, roll_count = ?, org_name = COALESCE(org_name, (SELECT name FROM spaces WHERE spaces.id = polls.space_id)) WHERE id = ?", at, frozen.code, frozen.count, poll.id);
     this.#log(poll.id, who, "opened", `${frozen.count} · ${frozen.code}${poll.encrypted ? " · sealed" : ""}`);
@@ -1459,7 +1512,8 @@ export class Service {
       if (poll.status !== "draft") return problem("locked");
       if (poll.opensAt === null || Date.parse(poll.opensAt) <= this.#now().getTime()) return problem("opens_past");
       if (poll.closesAt === null || Date.parse(poll.closesAt) <= Date.parse(poll.opensAt)) return problem("dates_order");
-      if (Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0) === 0) return problem("roll_empty");
+      // A poll with a join page can start with nobody listed: people add themselves once it is open.
+    if (!poll.enrollment.open && Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0) === 0) return problem("roll_empty");
       const gate = this.#publicationGate(poll);
       if (!gate.ok) return gate;
       let publicKey: string | null = null;

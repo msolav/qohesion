@@ -108,6 +108,9 @@ html:has(.cx),body:has(.cx){background:#0F224C}
 .cx-form>section.cx-field{margin-top:var(--space-4)}
 .cx-field{display:grid;gap:var(--space-2)}
 .cx-field>label,.cx-field>legend,:is(.cx,.cx-embed) legend.cx-label{font-weight:700;color:var(--hi)}
+.cx-join{display:grid;gap:var(--space-2);margin-bottom:var(--space-5)}
+.cx-field .cx-field{margin-top:var(--space-3)}
+.cx-field .cx-field~.cx-choice{margin-top:var(--space-3)}
 .cx-help{color:var(--dim);font-size:.9rem;max-width:40rem}
 :is(.cx,.cx-embed) input[type="text"],:is(.cx,.cx-embed) input[type="password"],:is(.cx,.cx-embed) input[type="date"],:is(.cx,.cx-embed) input[type="time"],:is(.cx,.cx-embed) input[type="number"],:is(.cx,.cx-embed) textarea,:is(.cx,.cx-embed) select{width:100%;min-height:2.9rem;padding:var(--space-3) var(--space-4);background:var(--deep);border:1.5px solid var(--rule);border-radius:var(--r);color:var(--mist);font:inherit}
 :is(.cx,.cx-embed) textarea{min-height:7rem;resize:vertical;line-height:1.45}

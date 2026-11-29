@@ -16,6 +16,7 @@
   import type { PollInput } from "#lib/server/service.js";
   import { THEMES, THEME_NAMES, type Theme } from "#lib/theme.js";
   import { DEFAULT_TIME_ZONE, utcToLocalInput, zonedToUtc } from "#lib/zoned.js";
+  import { parseDomains } from "#lib/enrollment.js";
 
   let {
     locale,
@@ -137,6 +138,12 @@
   let lockCancel = $state(start?.lockCancel ?? false);
   let paged = $state(start?.paged ?? true);
   let lateRoll = $state(start?.lateRoll ?? false);
+  let enrollOpen = $state(start?.enrollment?.open ?? false);
+  let enrollCode = $state(start?.enrollment?.code ?? "");
+  let enrollDomains = $state((start?.enrollment?.domains ?? []).join("\n"));
+  // People join after the poll opens: the list has to be allowed to grow.
+  $effect(() => { if (enrollOpen) lateRoll = true; });
+  const enrollment = $derived({ open: enrollOpen, code: enrollCode.trim(), domains: parseDomains(enrollDomains) });
   let autoReminder = $state<"none" | "daily" | "before_close">(start?.autoReminder ?? "none");
   let reminderPermission = $state(start?.reminderPermission ?? false);
   let theme = $state<Theme>(start?.theme ?? (() => defaultTheme)());
@@ -169,9 +176,9 @@
     chosen = { timing: true, audience: true, privacy: true, encryption: true };
     if (id === "open") {
       timing = "live"; audience = "voters"; anonymity = "named"; showVoted = true; encryption = "none"; publishCount = false; lockCancel = false; lateRoll = true;
-      discName = "full"; discEmail = "full";
+      discName = "full"; discEmail = "full"; enrollOpen = false;
     } else {
-      lateRoll = false;
+      lateRoll = false; enrollOpen = false;
       timing = "close"; anonymity = "secret"; showVoted = false; encryption = "sealed";
       audience = id === "verifiable" ? "anyone" : "voters";
       publishCount = id === "verifiable"; lockCancel = id === "verifiable";
@@ -235,6 +242,7 @@
     anonymity,
     allowChange,
     lateRoll,
+    enrollment,
     publishCount,
     lockCancel,
     emailReceipt,
@@ -263,6 +271,7 @@
       audience,
       allowChange,
       lateRoll,
+      enrollment,
       publishCount,
       lockCancel,
       emailReceipt,
@@ -775,7 +784,26 @@
       </fieldset>
 
       <fieldset class="cx-field">
-        <label class="cx-choice check has-ico"><input type="checkbox" name="late_roll" value="yes" bind:checked={lateRoll} /><span><i class="ico"><UiIcon name="users" /></i><b>{m.form.lateRollLabel}</b><small>{m.form.lateRollHelp}</small></span></label>
+        <legend>{m.form.enrollTitle}</legend>
+        <div class="cx-choices cols-2" role="radiogroup" aria-label={m.form.enrollTitle}>
+          <label class="cx-choice"><input type="radio" name="enroll" value="listed" checked={!enrollOpen} onchange={() => (enrollOpen = false)} /><span><b>{m.form.enrollListed}</b><small>{m.form.enrollListedText}</small></span></label>
+          <label class="cx-choice"><input type="radio" name="enroll" value="open" checked={enrollOpen} onchange={() => (enrollOpen = true)} /><span><b>{m.form.enrollOpen}</b><small>{m.form.enrollOpenText}</small></span></label>
+        </div>
+        {#if enrollOpen}
+          <div class="cx-field">
+            <label for="enroll_code">{m.form.enrollCode}</label>
+            <input id="enroll_code" name="enroll_code" type="text" maxlength="40" autocomplete="off" bind:value={enrollCode} />
+            <p class="cx-help">{m.form.enrollCodeHelp}</p>
+          </div>
+          <div class="cx-field">
+            <label for="enroll_domains">{m.form.enrollDomains}</label>
+            <textarea id="enroll_domains" name="enroll_domains" rows="3" spellcheck="false" autocapitalize="none" placeholder="example.org" bind:value={enrollDomains}></textarea>
+            <p class="cx-help">{m.form.enrollDomainsHelp}</p>
+          </div>
+          {#if enrollCode.trim() === "" && enrollment.domains.length === 0}<p class="cx-help" role="status">{m.form.enrollNone}</p>{/if}
+        {/if}
+        <label class="cx-choice check has-ico"><input type="checkbox" name="late_roll" value="yes" bind:checked={lateRoll} disabled={enrollOpen} /><span><i class="ico"><UiIcon name="users" /></i><b>{m.form.lateRollLabel}</b><small>{m.form.lateRollHelp}</small></span></label>
+        {#if enrollOpen}<input type="hidden" name="late_roll" value="yes" />{/if}
       </fieldset>
 
       <fieldset class="cx-field">

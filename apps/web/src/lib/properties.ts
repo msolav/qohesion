@@ -10,6 +10,7 @@
 import type { CloseRules } from "./close-rules.js";
 import { asksAnything, signatoryLabel, showsNobody, type Collect, type Disclosure } from "./disclosure.js";
 import { consoleMessages, fill, rulesSentence } from "./i18n/console.js";
+import type { Enrollment } from "./enrollment.js";
 import { guideMessages, type PropertyId, type TopicId } from "./i18n/guide.js";
 import type { Locale } from "./i18n/negotiate.js";
 import type { MethodId } from "./methods.js";
@@ -38,6 +39,8 @@ export interface PropertyInput {
   readonly audience: ResultsAudience;
   readonly allowChange: boolean;
   readonly lateRoll: boolean;
+  /** Whether a join page lets people add themselves, and what it asks. Absent: no join page. */
+  readonly enrollment?: Enrollment;
   readonly publishCount: boolean;
   readonly lockCancel: boolean;
   /** Whether a participant can ask for the receipt code by email. */
@@ -89,8 +92,12 @@ export function propertiesOf(locale: Locale, p: PropertyInput): Property[] {
   add("closing", "clock", "neutral", [p.closes ?? m.voter.noClose], [p.closes === null ? g.props.texts.closingNone : g.props.closingPlain, rulesSentence(m, p.rules)], null);
 
   const roll = p.roll;
-  const rollBadge = roll === undefined || roll.count === null ? g.props[p.lateRoll ? "rollLate" : "rollFixed"] : roll.count === 1 ? m.voter.rollOne : fill(m.voter.rollValue, { n: roll.count });
-  add("roll", "users", p.lateRoll ? "open" : "neutral", [rollBadge], [roll?.code ? fill(g.props.texts.roll.note, { code: roll.code }) : "", p.lateRoll ? g.props.texts.roll.late : g.props.texts.roll.fixed], null);
+  const enrol = p.enrollment?.open === true ? p.enrollment : null;
+  const rollBadge = enrol && (roll === undefined || roll.count === null) ? g.props.rollOpen : roll === undefined || roll.count === null ? g.props[p.lateRoll ? "rollLate" : "rollFixed"] : roll.count === 1 ? m.voter.rollOne : fill(m.voter.rollValue, { n: roll.count });
+  const rollTexts = enrol
+    ? [g.props.texts.roll.open, enrol.code !== "" ? g.props.texts.roll.openCode : "", enrol.domains.length > 0 ? fill(g.props.texts.roll.openDomains, { domains: enrol.domains.join(", ") }) : ""]
+    : [p.lateRoll ? g.props.texts.roll.late : g.props.texts.roll.fixed];
+  add("roll", "users", p.lateRoll ? "open" : "neutral", [rollBadge], [roll?.code ? fill(g.props.texts.roll.note, { code: roll.code }) : "", ...rollTexts], null);
 
   const hiddenVoters = !named && !p.showVoted;
   add("ballot", named ? "users" : hiddenVoters ? "mask" : "ballot", named ? "open" : "private", [named ? m.voter.namedValue : m.form.anonymityNames.title[hiddenVoters ? "anonymous" : "voters"]], [named ? fill(g.props.texts.named, { who: m.voter.namedWho[p.audience] }) : hiddenVoters ? g.props.texts.secret : g.props.texts.secretVoters], { page: "how", anchor: named ? "named" : "secret" });

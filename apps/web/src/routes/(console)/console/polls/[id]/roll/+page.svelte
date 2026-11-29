@@ -2,6 +2,7 @@
   import ApprovalCard from "#lib/components/ApprovalCard.svelte";
   import { mayReachJunk } from "#lib/junk-domains.js";
   import { enhance } from "$app/forms";
+  import { page } from "$app/state";
   import CopyButton from "#lib/components/CopyButton.svelte";
   import { consoleMessages, errorText, fill } from "#lib/i18n/console.js";
   import { formatMoment } from "#lib/zoned.js";
@@ -34,6 +35,16 @@
 {#each data.waitingRequests as request (request.id)}
   <div class="cx-approvals gap"><ApprovalCard {request} locale={data.locale} timeZone={data.timeZone} me={data.me} canAnswer={data.canAnswer} showLink={false} /></div>
 {/each}
+{#if poll.enrollment.open && poll.status !== "closed"}
+  <section aria-labelledby="join-h" class="cx-join">
+    <h2 id="join-h">{m.roll.joinTitle}</h2>
+    <p>{m.roll.joinHelp}</p>
+    <p><code>{page.url.origin}/j/{poll.id}</code> <CopyButton text={`${page.url.origin}/j/${poll.id}`} label={m.roll.joinCopy} done={m.common.copied} small /></p>
+    {#if poll.enrollment.code !== ""}<p>{fill(m.roll.joinCode, { code: poll.enrollment.code })}</p>{/if}
+    {#if poll.enrollment.domains.length > 0}<p>{fill(m.roll.joinDomains, { domains: poll.enrollment.domains.join(", ") })}</p>{/if}
+    {#if poll.status !== "open"}<p class="cx-notice" role="note">{m.roll.joinNotYet}</p>{/if}
+  </section>
+{/if}
 {#if poll.status === "open" && !poll.lateRoll}
   <section aria-labelledby="add-h">
     <h2 id="add-h">{m.roll.add}</h2>

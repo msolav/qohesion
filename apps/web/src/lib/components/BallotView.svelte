@@ -1,6 +1,7 @@
 <script lang="ts">
   import { consoleMessages, errorText, fill, rulesSentence } from "#lib/i18n/console.js";
   import type { CloseRules } from "#lib/close-rules.js";
+  import type { Enrollment } from "#lib/enrollment.js";
   import PropertyList from "#lib/components/PropertyList.svelte";
   import { DEFAULT_COLLECT, type Collect, type Disclosure } from "#lib/disclosure.js";
   import { guideMessages } from "#lib/i18n/guide.js";
@@ -36,6 +37,7 @@
     readonly anonymity: "secret" | "named";
     readonly allowChange: boolean;
     readonly lateRoll: boolean;
+    readonly enrollment?: Enrollment;
     /** What the poll tells about its list of answers, its published count and cancelling. Absent for a poll that says nothing of them. */
     readonly publishCount?: boolean;
     readonly lockCancel?: boolean;
@@ -131,6 +133,7 @@
       audience: poll.audience,
       allowChange: poll.allowChange,
       lateRoll: poll.lateRoll,
+      ...(poll.enrollment ? { enrollment: poll.enrollment } : {}),
       publishCount: poll.publishCount ?? false,
       lockCancel: poll.lockCancel ?? false,
       emailReceipt: poll.emailReceipt ?? false,

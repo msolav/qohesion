@@ -39,6 +39,8 @@ export interface ConsoleMessages {
     readonly results: string; readonly resultsHelp: string; readonly timing: string; readonly audience: string; readonly timingNames: Names<ResultsTiming>; readonly audienceNames: Names<ResultsAudience>;
     readonly template: string; readonly templateSeed: string; readonly templateBallot: string;
     readonly lateRollLabel: string; readonly lateRollHelp: string;
+    readonly enrollTitle: string; readonly enrollListed: string; readonly enrollListedText: string; readonly enrollOpen: string; readonly enrollOpenText: string;
+    readonly enrollCode: string; readonly enrollCodeHelp: string; readonly enrollDomains: string; readonly enrollDomainsHelp: string; readonly enrollNone: string;
     readonly pagedLabel: string; readonly pagedHelp: string;
     readonly keyModeTitle: string; readonly keyOne: string; readonly keyOneText: string; readonly keyShared: string; readonly keySharedText: string; readonly keyThresholdLabel: string; readonly keyNeedsAdmins: string; readonly keyNeedsSealed: string;
     readonly presetTitle: string; readonly presetHelp: string; readonly presets: Names<"secret" | "verifiable" | "open"> & { readonly points: Readonly<Record<"secret" | "verifiable" | "open", readonly string[]>>; readonly examplesLabel: string; readonly examples: Readonly<Record<"secret" | "verifiable" | "open", readonly string[]>> }; readonly presetCustom: string; readonly presetCustomTitle: string; readonly presetCustomText: string;
@@ -66,6 +68,7 @@ export interface ConsoleMessages {
     readonly title: string; readonly add: string; readonly addHelp: string; readonly addPlaceholder: string; readonly addSubmit: string;
     readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string;
     readonly address: string; readonly status: string; readonly link: string; readonly late: string; readonly remove: string; readonly empty: string;
+    readonly joinTitle: string; readonly joinHelp: string; readonly joinCopy: string; readonly joinCode: string; readonly joinDomains: string; readonly joinNotYet: string;
     readonly fixedRoll: string; readonly linksTitle: string; readonly linksText: string; readonly copyLink: string; readonly copyAll: string; readonly lateNote: string; readonly votedNote: string; readonly hiddenNote: string; readonly day: string;
   };
   readonly results: {
@@ -85,6 +88,8 @@ export interface ConsoleMessages {
     readonly newKeyTitle: string; readonly newKeyText: string; readonly danger: string; readonly dangerText: string; readonly confirmName: string; readonly deleteSpace: string;
   };
   readonly voter: {
+    readonly joinTitle: string; readonly joinHelp: string; readonly joinAddress: string; readonly joinCode: string; readonly joinSubmit: string;
+    readonly joinSentTitle: string; readonly joinSentText: string; readonly joinClosedText: string; readonly joinNotYet: string; readonly joinDomains: string;
     readonly whoTitle: string; readonly whoHelp: string; readonly whoName: string; readonly whoReference: string; readonly whoOptional: string;
     readonly lede: string; readonly untitled: string; readonly facts: string; readonly closes: string; readonly noClose: string; readonly roll: string; readonly rollValue: string; readonly rollOne: string; readonly rollNote: string; readonly results: string;
     readonly cancelledDetail: string; readonly cancelledDetailNone: string; readonly doneChange: string;
@@ -222,6 +227,16 @@ const en: ConsoleMessages = {
     template: "Ballot template",
     templateSeed: "Seed Packet",
     templateBallot: "Ballot Paper",
+    enrollTitle: "Participants",
+    enrollListed: "Listed",
+    enrollListedText: "Administrators add each address.",
+    enrollOpen: "Join page",
+    enrollOpenText: "Anyone with the link adds an address and gets a personal link.",
+    enrollCode: "Access code",
+    enrollCodeHelp: "Optional. Shared with the group.",
+    enrollDomains: "Allowed domains",
+    enrollDomainsHelp: "Optional. One per line. Empty: any domain.",
+    enrollNone: "No code and no domain: anyone with the link can vote.",
     lateRollLabel: "Allow adding participants after the poll opens",
     lateRollHelp: "Off: the roll is fixed when voting opens. On: administrators can keep adding people, who are marked as late in the roll. Voters see this rule.",
     pagedLabel: "Show the ballot one page at a time",
@@ -388,6 +403,12 @@ const en: ConsoleMessages = {
     remove: "Remove",
     empty: "No address yet.",
     linksTitle: "Personal links",
+    joinTitle: "Join page",
+    joinHelp: "Share the link. Anyone holding it can add an address while voting is open and gets a personal link by email.",
+    joinCopy: "Copy join link",
+    joinCode: "Access code: {code}",
+    joinDomains: "Allowed domains: {domains}",
+    joinNotYet: "The join page works once the poll is open.",
     fixedRoll: "The roll is fixed: this poll does not allow adding participants after it opens. Voters are told so.",
     linksText: "Each participant votes with their own link. Copy a link to send it yourself, or send it by email when sending is set up. A link works once.",
     copyLink: "Copy link",
@@ -474,6 +495,16 @@ const en: ConsoleMessages = {
     deleteSpace: "Delete everything",
   },
   voter: {
+    joinTitle: "Join this poll",
+    joinHelp: "A personal voting link goes to the address entered.",
+    joinAddress: "Email address",
+    joinCode: "Access code",
+    joinSubmit: "Send my link",
+    joinSentTitle: "Check the inbox",
+    joinSentText: "A personal voting link goes to {address}. The message can take a few minutes.",
+    joinClosedText: "Joining is closed.",
+    joinNotYet: "Joining opens with the poll.",
+    joinDomains: "Allowed domains: {domains}.",
     whoTitle: "Information requested",
     whoHelp: "This poll asks for the information below. The information is stored with the roll entry.",
     whoName: "Name",
@@ -764,6 +795,19 @@ const en: ConsoleMessages = {
     identity_too_long: "The name and the reference are limited to 120 characters.",
     collect_needs_identity: "A fully anonymous poll cannot ask for a name or a reference.",
     reference_label_too_long: "The label of the reference is limited to 40 characters.",
+    enroll_code_too_long: "The access code is limited to 40 characters.",
+    enroll_domain_invalid: "Allowed domains: up to 20, each written like example.org.",
+    enroll_needs_late_roll: "A join page needs the list to be allowed to grow.",
+    enroll_rules_conflict: "A join page cannot close on turnout or on a threshold: the list keeps growing. Use a number of votes or a date.",
+    enroll_not_offered: "This poll has no join page.",
+    enroll_not_open: "Joining is not open.",
+    enroll_code_wrong: "The access code is wrong.",
+    enroll_address_invalid: "The email address is not valid.",
+    enroll_address_disposable: "Temporary email addresses are not accepted.",
+    enroll_domain_refused: "This email domain is not allowed.",
+    enroll_full: "The list is full.",
+    enroll_too_many: "Too many attempts. Try again later.",
+    enroll_mail_failed: "The message was not sent. Try again later.",
     already_set_up: "This installation already has its organization. Sign in with its key.",
     name_locked: "The name cannot change while a poll is scheduled or open. Participants were told this name.",
     name_required: "Enter a name.",
@@ -916,6 +960,16 @@ const fr: ConsoleMessages = {
     template: "Modèle de bulletin",
     templateSeed: "Seed Packet",
     templateBallot: "Ballot Paper",
+    enrollTitle: "Participants",
+    enrollListed: "Liste",
+    enrollListedText: "L’administration ajoute chaque adresse.",
+    enrollOpen: "Page d’inscription",
+    enrollOpenText: "Quiconque a le lien ajoute une adresse et reçoit un lien personnel.",
+    enrollCode: "Code d’accès",
+    enrollCodeHelp: "Facultatif. Transmis au groupe.",
+    enrollDomains: "Domaines permis",
+    enrollDomainsHelp: "Facultatif. Un par ligne. Vide: tout domaine.",
+    enrollNone: "Sans code ni domaine, quiconque a le lien peut voter.",
     lateRollLabel: "Permettre d’ajouter des participants après l’ouverture",
     lateRollHelp: "Désactivé: la liste est fixée à l’ouverture du vote. Activé: les administrateurs peuvent continuer d’ajouter des personnes, marquées comme tardives dans la liste. Les personnes qui votent voient cette règle.",
     pagedLabel: "Afficher le bulletin une page à la fois",
@@ -1082,6 +1136,12 @@ const fr: ConsoleMessages = {
     remove: "Retirer",
     empty: "Aucune adresse pour l’instant.",
     linksTitle: "Liens personnels",
+    joinTitle: "Page d’inscription",
+    joinHelp: "Transmettre le lien. Quiconque le détient peut ajouter une adresse pendant le vote et reçoit un lien personnel par courriel.",
+    joinCopy: "Copier le lien d’inscription",
+    joinCode: "Code d’accès: {code}",
+    joinDomains: "Domaines permis: {domains}",
+    joinNotYet: "La page d’inscription fonctionne une fois le scrutin ouvert.",
     fixedRoll: "La liste est fixée: ce scrutin ne permet pas d’ajouter des participants après son ouverture. Les personnes qui votent en sont informées.",
     linksText: "Chaque participant vote avec son propre lien. Copier un lien pour l’envoyer soi-même, ou l’envoyer par courriel quand l’envoi est configuré. Un lien sert une seule fois.",
     copyLink: "Copier le lien",
@@ -1168,6 +1228,16 @@ const fr: ConsoleMessages = {
     deleteSpace: "Tout supprimer",
   },
   voter: {
+    joinTitle: "S’inscrire à ce scrutin",
+    joinHelp: "Un lien de vote personnel est envoyé à l’adresse saisie.",
+    joinAddress: "Adresse courriel",
+    joinCode: "Code d’accès",
+    joinSubmit: "Envoyer mon lien",
+    joinSentTitle: "Vérifier la boîte de réception",
+    joinSentText: "Un lien de vote personnel est envoyé à {address}. Le message peut prendre quelques minutes.",
+    joinClosedText: "L’inscription est fermée.",
+    joinNotYet: "L’inscription ouvre avec le scrutin.",
+    joinDomains: "Domaines permis: {domains}.",
     whoTitle: "Renseignements demandés",
     whoHelp: "Ce scrutin demande les renseignements ci-dessous. Les renseignements sont conservés avec l’entrée de la liste.",
     whoName: "Nom",
@@ -1458,6 +1528,19 @@ const fr: ConsoleMessages = {
     identity_too_long: "Le nom et la référence sont limités à 120 caractères.",
     collect_needs_identity: "Un scrutin entièrement anonyme ne peut pas demander un nom ni une référence.",
     reference_label_too_long: "Le libellé de la référence est limité à 40 caractères.",
+    enroll_code_too_long: "Le code d’accès est limité à 40 caractères.",
+    enroll_domain_invalid: "Domaines permis: 20 au plus, chacun écrit comme exemple.org.",
+    enroll_needs_late_roll: "Une page d’inscription exige que la liste puisse s’allonger.",
+    enroll_rules_conflict: "Une page d’inscription ne peut pas fermer sur la participation ni sur un seuil: la liste continue de s’allonger. Utiliser un nombre de votes ou une date.",
+    enroll_not_offered: "Ce scrutin n’a pas de page d’inscription.",
+    enroll_not_open: "L’inscription n’est pas ouverte.",
+    enroll_code_wrong: "Le code d’accès est incorrect.",
+    enroll_address_invalid: "L’adresse courriel n’est pas valide.",
+    enroll_address_disposable: "Les adresses courriel temporaires sont refusées.",
+    enroll_domain_refused: "Ce domaine courriel n’est pas permis.",
+    enroll_full: "La liste est pleine.",
+    enroll_too_many: "Trop de tentatives. Réessayer plus tard.",
+    enroll_mail_failed: "Le message n’a pas été envoyé. Réessayer plus tard.",
     already_set_up: "Cette installation a déjà son organisation. Ouvrir une session avec sa clé.",
     name_locked: "Le nom ne peut pas changer tant qu’un scrutin est planifié ou ouvert. Les participants ont été informés de ce nom.",
     name_required: "Saisir un nom.",

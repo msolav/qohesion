@@ -469,6 +469,57 @@ describe("cancelling and named answers", () => {
     expect(digest(same.id)).toBe(digest(base.id));
   });
 
+  it("checks the settings of a join page", () => {
+    const open = { open: true, code: "", domains: [] as string[] };
+    expect(service.createPoll(owner, input({ lateRoll: false, enrollment: open }))).toEqual({ ok: false, error: "enroll_needs_late_roll" });
+    expect(service.createPoll(owner, input({ enrollment: { ...open, domains: ["not a domain"] } }))).toEqual({ ok: false, error: "enroll_domain_invalid" });
+    expect(service.createPoll(owner, input({ enrollment: { ...open, code: "x".repeat(41) } }))).toEqual({ ok: false, error: "enroll_code_too_long" });
+    // The list keeps growing, so a share of it means nothing: one early voter would be a full turnout.
+    expect(service.createPoll(owner, input({ enrollment: open, rules: { afterVotes: null, turnoutPercent: 50, threshold: null } }))).toEqual({ ok: false, error: "enroll_rules_conflict" });
+    expect(service.createPoll(owner, input({ enrollment: open, rules: { afterVotes: 20, turnoutPercent: null, threshold: null } })).ok).toBe(true);
+    // A join page changes who may vote, so it is part of what is approved; a poll without one keeps its digest.
+    const closed = must(service.createPoll(owner, input()));
+    const joinable = must(service.createPoll(owner, input({ enrollment: open })));
+    const same = must(service.createPoll(owner, input({ enrollment: { open: false, code: "", domains: [] } })));
+    const digest = (id: string) => service.pollApprovalState(owner, id).digest;
+    expect(digest(joinable.id)).not.toBe(digest(closed.id));
+    expect(digest(same.id)).toBe(digest(closed.id));
+  });
+
+  it("lets anyone holding the join link add an address, within the code and the domains", () => {
+    const poll = openedPoll({ enrollment: { open: true, code: "Blue-7", domains: ["example.org"] } }, "first@example.org").poll;
+    expect(service.enroll(poll.id, "new@example.org", "wrong")).toEqual({ ok: false, error: "enroll_code_wrong" });
+    expect(service.enroll(poll.id, "new@elsewhere.net", "Blue-7")).toEqual({ ok: false, error: "enroll_domain_refused" });
+    expect(service.enroll(poll.id, "not an address", "Blue-7")).toEqual({ ok: false, error: "enroll_address_invalid" });
+    const joined = must(service.enroll(poll.id, "New@Example.org", " Blue-7 "));
+    expect(joined).toMatchObject({ created: true, address: "new@example.org" });
+    // The entry is marked late, and its personal link votes.
+    expect(service.roll(owner, poll.id).map((e) => [e.address, e.late])).toEqual([["first@example.org", false], ["new@example.org", true]]);
+    must(service.castBallot(joined.token, "for"));
+    // Asking again, in any spelling, gives the same link and adds nothing.
+    const again = must(service.enroll(poll.id, "new@example.org", "Blue-7"));
+    expect(again).toMatchObject({ created: false, id: joined.id, token: joined.token });
+    expect(service.roll(owner, poll.id)).toHaveLength(2);
+  });
+
+  it("opens a poll with a join page on an empty list, and refuses an empty list otherwise", () => {
+    const plain = must(service.createPoll(owner, input()));
+    expect(service.openPoll(owner, plain.id)).toEqual({ ok: false, error: "roll_empty" });
+    const joinable = must(service.createPoll(owner, input({ enrollment: { open: true, code: "", domains: [] } })));
+    expect(service.openPoll(owner, joinable.id).ok).toBe(true);
+    expect(service.getPoll(joinable.id)).toMatchObject({ status: "open", rollCount: 0 });
+  });
+
+  it("offers a join page only to a poll that has one and is open", () => {
+    expect(service.enroll(openedPoll().poll.id, "a@example.org", "")).toEqual({ ok: false, error: "enroll_not_offered" });
+    const waiting = must(service.createPoll(owner, input({ enrollment: { open: true, code: "", domains: [] } })));
+    expect(service.enroll(waiting.id, "a@example.org", "")).toEqual({ ok: false, error: "not_found" });
+    const poll = openedPoll({ enrollment: { open: true, code: "", domains: [] } }, "first@example.org").poll;
+    must(service.enroll(poll.id, "a@example.org", ""));
+    must(service.closePoll(owner, poll.id));
+    expect(service.enroll(poll.id, "b@example.org", "")).toEqual({ ok: false, error: "enroll_not_open" });
+  });
+
   it("keeps a name given with an address, and gives one to an entry that had none", () => {
     const poll = must(service.createPoll(owner, input({ anonymity: "named" })));
     must(service.addToRoll(owner, poll.id, '"Tremblay, Marie" <marie@example.org>, jean@example.org'));

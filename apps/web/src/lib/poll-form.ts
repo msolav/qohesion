@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Qohesion contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import { parseDomains } from "./enrollment.js";
 import { readCollect, readDisclosure } from "./disclosure.js";
 import { isColorId, isIconId } from "./option-style.js";
 import { isAutoReminder, type AutoReminder } from "./auto-reminder.js";
@@ -139,7 +140,8 @@ export function parsePollForm(data: FormData, timeZone: string = DEFAULT_TIME_ZO
     publishCount: text(data, "publish_count") === "yes",
     lockCancel: text(data, "lock_cancel") === "yes",
     paged: text(data, "paged") === "yes",
-    lateRoll: text(data, "late_roll") === "yes",
+    lateRoll: text(data, "late_roll") === "yes" || text(data, "enroll") === "open",
+    enrollment: { open: text(data, "enroll") === "open", code: text(data, "enroll_code").trim(), domains: text(data, "enroll") === "open" ? parseDomains(text(data, "enroll_domains")) : [] },
     keyThreshold: text(data, "key_mode") === "shared" ? whole(text(data, "key_threshold")) : 1,
     disclosure: readDisclosure({ name: text(data, "disclosure_name"), email: text(data, "disclosure_email"), reference: text(data, "disclosure_reference") }),
     collect: readCollect({ name: text(data, "collect_name"), reference: text(data, "collect_reference") }),

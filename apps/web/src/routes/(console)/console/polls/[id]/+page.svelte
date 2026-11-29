@@ -124,7 +124,7 @@
         {#if data.approval.request && data.approval.state !== "stale"}
           <ApprovalCard request={data.approval.request} locale={data.locale} timeZone={data.timeZone} me={data.me} canAnswer={data.canAnswer} showLink={false} />
         {/if}
-        {#if data.approval.state !== "pending" && data.approval.state !== "approved" && data.rollSize > 0}
+        {#if data.approval.state !== "pending" && data.approval.state !== "approved" && (data.rollSize > 0 || poll.enrollment.open)}
           <form method="POST" action="?/requestApproval" use:enhance class="cx-actions">
             <button class="cx-btn" type="submit">{data.approval.state === "none" ? m.approval.ask : m.approval.askAgain}</button>
           </form>
@@ -132,9 +132,9 @@
       </div>
     {/if}
     <div class="cx-actions gap">
-      {#if data.rollSize > 0 && data.approval.required && data.approval.state !== "approved"}
+      {#if (data.rollSize > 0 || poll.enrollment.open) && data.approval.required && data.approval.state !== "approved"}
         <!-- Publishing waits for the approval above. -->
-      {:else if data.rollSize > 0}
+      {:else if (data.rollSize > 0 || poll.enrollment.open)}
         {#if poll.opensAt}
           <form id="f-schedule" method="POST" action="?/schedule" use:enhance></form>
           <button class="cx-btn" type="submit" form="f-schedule">{m.poll.scheduleNow}</button>

@@ -50,7 +50,7 @@ export interface GuideMessages {
       readonly closingNone: string;
       readonly change: { readonly allowed: string; readonly final: string };
       readonly seal: { readonly sealed: string; readonly plainSecret: string; readonly plainNamed: string };
-      readonly roll: { readonly note: string; readonly fixed: string; readonly late: string };
+      readonly roll: { readonly note: string; readonly fixed: string; readonly late: string; readonly open: string; readonly openCode: string; readonly openDomains: string };
       readonly named: string;
       readonly secret: string;
       readonly secretVoters: string;
@@ -60,6 +60,7 @@ export interface GuideMessages {
     readonly approvalNone: string;
     readonly rollFixed: string;
     readonly rollLate: string;
+    readonly rollOpen: string;
     readonly changeAllowed: string;
     readonly changeFinal: string;
     readonly listNobody: string;
@@ -157,6 +158,9 @@ const en: GuideMessages = {
         note: "The list of participants is identified by the code {code}.",
         fixed: "The list of participants is fixed when voting opens. No one can be added afterwards.",
         late: "Administrators can add participants while voting is open. Participants added after the opening are marked as late and are not covered by the code of the list.",
+        open: "Anyone with the join link can add an email address to the list while voting is open. A personal voting link goes to that address only. Participants who join are marked as late and are not covered by the code of the list.",
+        openCode: "Joining asks for an access code.",
+        openDomains: "Allowed domains: {domains}.",
       },
       named: "Each answer is recorded with the address of the participant who gave it, and shown with that address to {who}.",
       secret: "Each ballot is recorded without the name of the participant. The record holds no reference from a ballot to a participant, nor from a participant to a ballot. The roll does not show who has voted: only the number of ballots is known.",
@@ -180,6 +184,7 @@ const en: GuideMessages = {
     approvalNone: "No approval step",
     rollFixed: "List fixed at opening",
     rollLate: "List can grow",
+    rollOpen: "Open to join",
     changeAllowed: "Vote can be changed",
     changeFinal: "Vote is final",
     listNobody: "Not shown",
@@ -550,6 +555,9 @@ const fr: GuideMessages = {
         note: "La liste des participants est identifiée par le code {code}.",
         fixed: "La liste des participants est arrêtée à l’ouverture du vote. Personne ne peut être ajouté par la suite.",
         late: "L’administration peut ajouter des participants pendant le vote. Les participants ajoutés après l’ouverture sont marqués comme tardifs et ne sont pas couverts par le code de la liste.",
+        open: "Quiconque a le lien d’inscription peut ajouter une adresse courriel à la liste pendant le vote. Un lien de vote personnel est envoyé à cette adresse seulement. Les participants inscrits ainsi sont marqués comme tardifs et ne sont pas couverts par le code de la liste.",
+        openCode: "L’inscription demande un code d’accès.",
+        openDomains: "Domaines permis: {domains}.",
       },
       named: "Chaque réponse est enregistrée avec l’adresse de la personne participante qui l’a donnée, et affichée avec cette adresse {who}.",
       secret: "Chaque bulletin est enregistré sans le nom de la personne participante. Le registre ne contient aucune référence d’un bulletin à un participant, ni d’un participant à un bulletin. La liste n’indique pas qui a voté: seul le nombre de bulletins est connu.",
@@ -573,6 +581,7 @@ const fr: GuideMessages = {
     approvalNone: "Sans étape d’approbation",
     rollFixed: "Liste fixée à l’ouverture",
     rollLate: "Liste extensible",
+    rollOpen: "Inscription ouverte",
     changeAllowed: "Vote modifiable",
     changeFinal: "Vote définitif",
     listNobody: "Non affichée",
