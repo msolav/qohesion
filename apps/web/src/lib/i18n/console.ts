@@ -109,7 +109,7 @@ export interface ConsoleMessages {
     readonly next: string; readonly back: string; readonly change: string; readonly reviewLead: string;
     readonly optionsKeys: string; readonly styleOpen: string; readonly styleTitle: string; readonly iconLabel: string; readonly colorLabel: string; readonly fillLabel: string; readonly fillHelp: string; readonly fillOutline: string; readonly fillSolid: string; readonly styleDefault: string;
     readonly moveUp: string; readonly moveDown: string; readonly removeOption: string; readonly drag: string; readonly moved: string;
-    readonly previewTitle: string; readonly previewNote: string; readonly needTitle: string; readonly needChoices: string; readonly needOptions: string; readonly fixedOptions: string; readonly lookTitle: string;
+    readonly previewTitle: string; readonly previewNote: string; readonly needTitle: string; readonly needQuestion: string; readonly needChoices: string; readonly needOptions: string; readonly fixedOptions: string; readonly lookTitle: string;
   };
   readonly mail: {
     readonly title: string; readonly text: string; readonly notConfigured: string; readonly attest: string; readonly sendNew: string; readonly sendAll: string; readonly sendOne: string;
@@ -249,7 +249,7 @@ const en: ConsoleMessages = {
     keyThresholdLabel: "Shares needed to open the ballots",
     keyNeedsAdmins: "Needs at least two administrator keys. Add one under Organization.",
     keyNeedsSealed: "Only encrypted ballots have a counting key.",
-    presetTitle: "Start from a preset",
+    presetTitle: "Template",
     presetHelp: "Pick a template. Settings of the Results step follow the template until customized.",
     presets: {
       title: { secret: "Secret ballot", verifiable: "Verifiable ballot", open: "Open vote" },
@@ -590,7 +590,7 @@ const en: ConsoleMessages = {
     publicResults: "Results of this poll",
   },
   build: {
-    needLanguages: "Write the title and the question in every language offered (missing: {languages}).",
+    needLanguages: "Fill in every language offered (missing: {languages}).",
     needOptionLanguages: "Write every option in every language offered.",
     moreQuestions: "More questions",
     moreQuestionsHelp: "Each question is answered on its own page and counted on its own. One ballot holds every answer, with one receipt.",
@@ -605,7 +605,7 @@ const en: ConsoleMessages = {
     step: "Step {n} of {total}",
     follow: "Settings follow the template: {name}.",
     customize: "Customize",
-    stepNames: { template: "Template", question: "Question", choices: "Choices", results: "Results", closing: "Dates and look", review: "Review" },
+    stepNames: { template: "Title and template", question: "Question", choices: "Choices", results: "Results", closing: "Dates and look", review: "Review" },
     settingsTitle: "Settings participants are shown",
     next: "Continue",
     back: "Back",
@@ -628,7 +628,8 @@ const en: ConsoleMessages = {
     moved: "Option moved to position {n}.",
     previewTitle: "What participants see",
     previewNote: "The ballot in the chosen template. Nothing here is recorded.",
-    needTitle: "Enter the title and the question to continue.",
+    needTitle: "Enter the title to continue.",
+    needQuestion: "Enter the question to continue.",
     needChoices: "Choose one option in each group to continue.",
     needOptions: "Write at least two different options to continue.",
     fixedOptions: "The three choices are fixed: In favour, Against, Abstention. Their marks keep their meaning.",
@@ -982,7 +983,7 @@ const fr: ConsoleMessages = {
     keyThresholdLabel: "Parts nécessaires pour ouvrir les bulletins",
     keyNeedsAdmins: "Nécessite au moins deux clés d’administration. En ajouter une sous Organisation.",
     keyNeedsSealed: "Seuls les bulletins chiffrés ont une clé de dépouillement.",
-    presetTitle: "Partir d’un préréglage",
+    presetTitle: "Modèle",
     presetHelp: "Choisir un modèle. Les paramètres de l’étape Résultats suivent le modèle jusqu’à personnalisation.",
     presets: {
       title: { secret: "Scrutin secret", verifiable: "Scrutin vérifiable", open: "Vote ouvert" },
@@ -1323,7 +1324,7 @@ const fr: ConsoleMessages = {
     publicResults: "Résultats de ce scrutin",
   },
   build: {
-    needLanguages: "Rédiger le titre et la question dans chaque langue offerte (manque: {languages}).",
+    needLanguages: "Remplir chaque langue offerte (manque: {languages}).",
     needOptionLanguages: "Rédiger chaque option dans chaque langue offerte.",
     moreQuestions: "Autres questions",
     moreQuestionsHelp: "Chaque question a sa propre page et son propre décompte. Un bulletin contient toutes les réponses, avec un seul reçu.",
@@ -1338,7 +1339,7 @@ const fr: ConsoleMessages = {
     step: "Étape {n} de {total}",
     follow: "Les paramètres suivent le modèle: {name}.",
     customize: "Personnaliser",
-    stepNames: { template: "Modèle", question: "Question", choices: "Choix", results: "Résultats", closing: "Dates et apparence", review: "Révision" },
+    stepNames: { template: "Titre et modèle", question: "Question", choices: "Choix", results: "Résultats", closing: "Dates et apparence", review: "Révision" },
     settingsTitle: "Réglages présentés aux participants",
     next: "Continuer",
     back: "Retour",
@@ -1361,7 +1362,8 @@ const fr: ConsoleMessages = {
     moved: "Option déplacée à la position {n}.",
     previewTitle: "Ce que les participants voient",
     previewNote: "Le bulletin dans le modèle choisi. Rien n’est enregistré ici.",
-    needTitle: "Saisir le titre et la question pour continuer.",
+    needTitle: "Saisir le titre pour continuer.",
+    needQuestion: "Saisir la question pour continuer.",
     needChoices: "Choisir une option dans chaque groupe pour continuer.",
     needOptions: "Rédiger au moins deux options différentes pour continuer.",
     fixedOptions: "Les trois choix sont fixes: Pour, Contre, Abstention. Leurs marques gardent leur sens.",

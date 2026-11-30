@@ -214,7 +214,7 @@
   // A refusal from the server sends the person to the step that holds the problem.
   $effect(() => {
     if (!error) return;
-    step = error.startsWith("title") || error === "translation_missing" || error === "description_too_long" ? 1 : error.startsWith("option") ? 2 : ["closes_required", "closes_past", "dates_order", "opens_past", "invalid_rule", "rules_need_readable", "change_needs_encryption", "attestation_required"].includes(error) ? 4 : 3;
+    step = error.startsWith("title") ? 0 : error === "translation_missing" || error === "description_too_long" || error.startsWith("question") ? 1 : error.startsWith("option") ? 2 : ["closes_required", "closes_past", "dates_order", "opens_past", "invalid_rule", "rules_need_readable", "change_needs_encryption", "attestation_required"].includes(error) ? 4 : 3;
   });
 
   const labels = $derived(rows.map((r) => r.texts[def].trim()).filter((l) => l.length > 0));
@@ -257,7 +257,7 @@
     rollCode: null,
   });
   /** The page of the ballot the preview shows for the step being edited: the rules, the title, or the answers. */
-  const previewPage = $derived(enhanced ? (["rules", "intro", "question", "rules", "question", "rules"] as const)[step] ?? "all" : "all");
+  const previewPage = $derived(enhanced ? (["intro", "question", "question", "rules", "question", "rules"] as const)[step] ?? "all" : "all");
   const serverError = $derived(error ? errorText(m, error) : "");
   const sampleName = "Marie Tremblay";
   const sampleAddress = "marie.tremblay@example.org";
@@ -293,12 +293,13 @@
 
   /** Whether the step can be left. A step with a missing answer says what is missing and keeps the person on it. */
   function check(at: number): boolean {
-    if (at === 1) {
-      const empty = languages.filter((l) => titles[l].trim() === "" || questions[l].trim() === "");
+    if (at === 0 || at === 1) {
+      const field = at === 0 ? titles : questions;
+      const empty = languages.filter((l) => field[l].trim() === "");
       if (empty.length > 0) {
-        problem = languages.length === 1 ? m.build.needTitle : fill(m.build.needLanguages, { languages: empty.map(langName).join(", ") });
+        problem = languages.length === 1 ? m.build[at === 0 ? "needTitle" : "needQuestion"] : fill(m.build.needLanguages, { languages: empty.map(langName).join(", ") });
         editing = empty[0] ?? editing;
-        void tick().then(() => document.getElementById(titles[editing].trim() === "" ? `title-${editing}` : `question-${editing}`)?.focus());
+        void tick().then(() => document.getElementById(`${at === 0 ? "title" : "question"}-${editing}`)?.focus());
         return false;
       }
     }
@@ -383,6 +384,17 @@
   const stepLabel = (id: (typeof STEPS)[number]) => m.build.stepNames[id];
 </script>
 
+{#snippet langTabs()}
+{#if languages.length > 1}
+  <div class="bld-tabs" role="group" aria-label={m.form.languagesTitle}>
+    {#each languages as lang (lang)}
+      <button type="button" class="bld-tab" aria-pressed={editing === lang} onclick={() => (editing = lang)}>{langName(lang)}{#if gaps(lang)}<span class="gap-dot" role="img" aria-label={m.form.missingLanguage}></span>{/if}</button>
+    {/each}
+  </div>
+{/if}
+{/snippet}
+
+
 <form class="bld" method="POST" novalidate>
   <div class="bld-main">
     <nav class="bld-steps" aria-label={m.build.stepsLabel}>
@@ -405,27 +417,6 @@
     <!-- 1. The kind of poll: a starting point for the settings of step 4 -->
     <section class="bld-step" id="step-0" hidden={enhanced && step !== 0} aria-labelledby="h-0">
       <h2 id="h-0">{stepLabel("template")}</h2>
-      <p class="cx-help">{m.form.presetHelp}</p>
-      <div class="tpl-grid" role="group" aria-label={m.build.stepNames.template}>
-        {#each ["secret", "verifiable", "open"] as const as id, i (id)}
-          <button type="button" class="tpl" aria-pressed={!custom && matchedPreset === id} data-first={i === 0 ? "" : undefined} onclick={() => applyPreset(id)}>
-            <span class="tpl__ico" aria-hidden="true"><UiIcon name={id === "secret" ? "lock" : id === "verifiable" ? "hash" : "users"} size={44} /></span>
-            <span class="tpl__head"><b class="tpl__title">{m.form.presets.title[id]}</b><small class="tpl__text">{m.form.presets.text[id]}</small></span>
-            <span class="tpl__lists"><span class="tpl__eg"><b>{m.form.presets.examplesLabel}</b>{#each m.form.presets.examples[id] as example, i (i)}<span>{example}</span>{/each}</span>
-            <ul class="tpl__points">{#each m.form.presets.points[id] as point, i (i)}<li>{point}</li>{/each}</ul></span>
-            <span class="tpl__check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-          </button>
-        {/each}
-      <button type="button" class="tpl tpl--custom" aria-pressed={isCustom} onclick={chooseCustom}>
-        <span class="tpl__ico" aria-hidden="true"><UiIcon name="layout" size={44} /></span>
-        <span class="tpl__head"><b class="tpl__title">{m.form.presetCustomTitle}</b><small class="tpl__text">{m.form.presetCustomText}</small></span>
-        <span class="tpl__check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-      </button>
-      </div>
-    </section>
-
-    <section class="bld-step" id="step-1" hidden={enhanced && step !== 1} aria-labelledby="h-1">
-      <h2 id="h-1">{stepLabel("question")}</h2>
       <fieldset class="cx-field">
         <legend class="cx-label">{m.form.languagesTitle}</legend>
         <p class="cx-help">{m.form.languagesHelp}</p>
@@ -443,25 +434,42 @@
         {/if}
       </fieldset>
 
-      {#if languages.length > 1}
-        <div class="bld-tabs" role="group" aria-label={m.form.languagesTitle}>
-          {#each languages as lang (lang)}
-            <button type="button" class="bld-tab" aria-pressed={editing === lang} onclick={() => (editing = lang)}>{langName(lang)}{#if gaps(lang)}<span class="gap-dot" role="img" aria-label={m.form.missingLanguage}></span>{/if}</button>
-          {/each}
-        </div>
-      {/if}
+      {@render langTabs()}
 
-      <div class="cx-field" class:invalid={problem && step === 1}>
+      <div class="cx-field" class:invalid={problem && step === 0}>
         <label for="title-{editing}">{m.form.pollTitle}</label>
         {#each languages as lang (lang)}
-          <input id="title-{lang}" name="title_{lang}" type="text" class="big" lang={lang} maxlength="140" hidden={lang !== editing} data-first={lang === editing ? "" : undefined} bind:value={titles[lang]} autocomplete="off" aria-describedby="title-help{problem && step === 1 ? ' step-problem' : ''}" required />
+          <input id="title-{lang}" name="title_{lang}" type="text" class="big" lang={lang} maxlength="140" hidden={lang !== editing} data-first={lang === editing ? "" : undefined} bind:value={titles[lang]} onkeydown={onTitleKey} autocomplete="off" aria-describedby="title-help{problem && step === 0 ? ' step-problem' : ''}" required />
         {/each}
         <p class="cx-help" id="title-help">{m.form.pollTitleHelp}</p>
       </div>
+      {#if problem && step === 0}<p class="cx-error" id="step-problem" role="alert">{problem}</p>{/if}
+      <div class="cx-field"><h3 class="cx-label">{m.form.presetTitle}</h3><p class="cx-help">{m.form.presetHelp}</p></div>
+      <div class="tpl-grid" role="group" aria-label={m.form.presetTitle}>
+        {#each ["secret", "verifiable", "open"] as const as id, i (id)}
+          <button type="button" class="tpl" aria-pressed={!custom && matchedPreset === id} onclick={() => applyPreset(id)}>
+            <span class="tpl__ico" aria-hidden="true"><UiIcon name={id === "secret" ? "lock" : id === "verifiable" ? "hash" : "users"} size={44} /></span>
+            <span class="tpl__head"><b class="tpl__title">{m.form.presets.title[id]}</b><small class="tpl__text">{m.form.presets.text[id]}</small></span>
+            <span class="tpl__lists"><span class="tpl__eg"><b>{m.form.presets.examplesLabel}</b>{#each m.form.presets.examples[id] as example, i (i)}<span>{example}</span>{/each}</span>
+            <ul class="tpl__points">{#each m.form.presets.points[id] as point, i (i)}<li>{point}</li>{/each}</ul></span>
+            <span class="tpl__check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+          </button>
+        {/each}
+      <button type="button" class="tpl tpl--custom" aria-pressed={isCustom} onclick={chooseCustom}>
+        <span class="tpl__ico" aria-hidden="true"><UiIcon name="layout" size={44} /></span>
+        <span class="tpl__head"><b class="tpl__title">{m.form.presetCustomTitle}</b><small class="tpl__text">{m.form.presetCustomText}</small></span>
+        <span class="tpl__check" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+      </button>
+      </div>
+    </section>
+
+    <section class="bld-step" id="step-1" hidden={enhanced && step !== 1} aria-labelledby="h-1">
+      <h2 id="h-1">{stepLabel("question")}</h2>
+      {@render langTabs()}
       <div class="cx-field" class:invalid={problem && step === 1}>
         <label for="question-{editing}">{m.form.question}</label>
         {#each languages as lang (lang)}
-          <input id="question-{lang}" name="question_{lang}" type="text" class="big" lang={lang} maxlength="300" hidden={lang !== editing} bind:value={questions[lang]} onkeydown={onTitleKey} autocomplete="off" aria-describedby="question-help" required />
+          <input id="question-{lang}" name="question_{lang}" type="text" class="big" lang={lang} maxlength="300" hidden={lang !== editing} data-first={lang === editing ? "" : undefined} bind:value={questions[lang]} onkeydown={onTitleKey} autocomplete="off" aria-describedby="question-help" required />
         {/each}
         <p class="cx-help" id="question-help">{m.form.questionHelp}</p>
       </div>
