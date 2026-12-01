@@ -43,6 +43,10 @@ export interface PropertyInput {
   readonly enrollment?: Enrollment;
   readonly publishCount: boolean;
   readonly lockCancel: boolean;
+  /** Totals stay unseen after the close until administrators release them. */
+  readonly holdResults?: boolean;
+  /** The number of ballots is shown to nobody before the totals. */
+  readonly hideCount?: boolean;
   /** Whether a participant can ask for the receipt code by email. */
   readonly emailReceipt: boolean;
   /** Whether the roll shows who has voted. Always true for a named poll. */
@@ -129,7 +133,7 @@ export function propertiesOf(locale: Locale, p: PropertyInput): Property[] {
     add("identity", "doc", "neutral", [g.props.identity.off.badge], [g.props.identity.off.text], null);
   }
 
-  add("results", "eye", "neutral", [m.form.timingNames.title[p.timing], m.form.audienceNames.title[p.audience]], [g.props.texts.results[p.timing][p.audience]], { page: "how", anchor: "receipt" });
+  add("results", "eye", "neutral", [m.form.timingNames.title[p.timing], m.form.audienceNames.title[p.audience], ...(p.holdResults ? [g.props.heldBadge] : [])], [g.props.texts.results[p.timing][p.audience], p.holdResults ? g.props.texts.held : "", p.hideCount ? g.props.texts.countHidden : ""], { page: "how", anchor: "receipt" });
 
   add("publication", "hash", p.publishCount ? "open" : "neutral", [p.publishCount ? g.props.publication.badge : g.props.publication.off.badge], [p.publishCount ? g.props.publication.text : g.props.publication.off.text], { page: "how", anchor: "publication" });
   add("cancel", "flag", p.lockCancel ? "strict" : "neutral", [p.lockCancel ? g.props.cancel.badge : g.props.cancel.off.badge], [p.lockCancel ? g.props.cancel.text : g.props.cancel.off.text], null);

@@ -25,6 +25,7 @@
     const title = String(p["title"] ?? "");
     if (request.kind === "open_scheduled") return { head: fill(m.approval.kindOpenScheduled, { title }), detail: "" };
     if (request.kind === "close_poll") return { head: fill(m.approval.kindClose, { title }), detail: "" };
+    if (request.kind === "release_results") return { head: fill(m.approval.kindRelease, { title }), detail: "" };
     if (request.kind === "cancel_poll") return { head: fill(m.approval.kindCancel, { title }), detail: "" };
     if (request.kind === "add_roll") return { head: fill(m.approval.kindAddRoll, { n: String(p["count"] ?? ""), title }), detail: "" };
     if (request.kind === "add_key") return { head: fill(m.approval.kindAddKey, { label: String(p["label"] ?? ""), roles: ((p["roles"] ?? []) as string[]).map((r) => (r === "owner" ? m.role.owner : m.role.administrator)).join(", ") }), detail: "" };

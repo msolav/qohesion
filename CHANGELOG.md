@@ -7,6 +7,14 @@ All notable changes are listed here, newest first. The format follows [Keep a Ch
 No version has been published yet. `0.1.0` is the first planned tag.
 
 ### Added
+- Results can be held: after the close, totals stay unseen until administrators release them, with the approval the organization asks for (a new action, "Release results"). A poll can also hide the number of ballots from everyone, administrators included, until the totals appear. Both are settings of the Results step, are part of the approved digest only when on, and need results shown at the close (hiding the count also needs a roll that does not show who has voted).
+- Every invitation carries a link to stop messages. The page confirms with a button, writes the address to a list that every poll and organization reads before sending, and leaves the voting link working. The roll shows who stopped. The List-Unsubscribe address is the same page, on https origins only.
+- Addresses of the roll are checked for mail: a domain that does not exist or declares no mail host is left out with its reason, a lookup that fails never turns an address away, and a likely typo of a common domain is offered as a correction after the address is added.
+- The confirmation of permission to contact the people on the roll is written to the history of the poll with the number of its wording.
+- A warning appears over a roll of fewer than 20 people when the list of signatories shows something only partly hidden.
+- The `/how` page explains the join page.
+- `packages/verifier`, a standalone command that recomputes the Merkle root, a receipt, the sealed ballots opened with the published key and the totals from the ledger file, and says what it does and does not prove (see `docs/verifying.md`).
+- The ledger export carries `formatVersion`, the approval of the poll (rule, count, date and full digest), the receipts of replaced ballots and the results; the record of governance carries `formatVersion` too.
 - Builder: the title moves to the first step with the languages and the template. The second step holds the question and its details.
 - Open enrollment: a poll can have a join page (`/j/<poll>`) where anyone holding the link adds an email address to the roll and receives a personal voting link by email, which verifies the address. Two optional checks narrow who may join: an access code shared with the group and a list of allowed email domains. Joiners are marked late, a poll with a join page can open on an empty list, the roll page shows the link, the code and the domains, and the rules page tells participants. Joining is limited per visitor, per address and per poll, and an address already written to today gets no second message. The setting is part of the approved digest only when on (the code as a hash). A join page cannot be combined with a turnout or threshold closing rule, because the list keeps growing, and needs late additions on.
 - Fix: the information fields of the ballot's rules page took the dark colour of the template, which hid what was typed in the console preview.
@@ -62,5 +70,10 @@ No version has been published yet. `0.1.0` is the first planned tag.
 - Licensing framework (AGPL-3.0-or-later for code, CC BY-SA 4.0 for documentation, CC BY 4.0 for templates, name and logo not open), checked with the REUSE tool.
 - Decision records 0001 to 0005 (accepted for the alpha on 2026-11-26, open to revision) and 0006 (pricing, proposed), a draft name and logo policy, a brief for legal review, glossary, content style guide, draft terms of use for the hosted service.
 
+### Fixed
+- Published ledger entries no longer hold the position of casting. Entries are published in the order of their hashes, and the position written inside each gave the order of casting back. Entries made before this change still hold it.
+- French email templates have no space before a colon.
+
 ### Upgrade notes
 None. Nothing has been released.
+

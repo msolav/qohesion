@@ -15,6 +15,9 @@ export interface Ledger {
   root: string;
   size: number;
   countingKey: string | null;
+  approval: { rule: string; approvals: number; eligible: number; at: string; digest: string } | null;
+  replaced: string[];
+  results: Fixture["results"] | null;
   entries: { receipt: string; entry: string }[];
 }
 
@@ -24,7 +27,7 @@ export interface Fixture {
 }
 
 /** `choices` are option ids (one question) or records from question id to option id (several). */
-export function buildFixture(choices: (string | Record<string, string>)[], options: { sealed?: boolean; publishKey?: boolean; poll?: string } = {}): Fixture {
+export function buildFixture(choices: (string | Record<string, string>)[], options: { sealed?: boolean; publishKey?: boolean; poll?: string; replaced?: number[] } = {}): Fixture {
   const poll = options.poll ?? "poll-123";
   const sealed = options.sealed ?? true;
   const keys = generateCountingKeys();
@@ -38,20 +41,28 @@ export function buildFixture(choices: (string | Record<string, string>)[], optio
         : JSON.stringify({ v: 1, poll, seq, choice, nonce: `n${seq}` });
     const bytes = new TextEncoder().encode(entry);
     const hash = toHex(hashLeaf(bytes));
-    return { entry, bytes, hash, receipt: receiptCode(hash) };
+    return { entry, bytes, hash, receipt: receiptCode(hash), index: seq };
   });
+  const replacedSet = new Set(options.replaced ?? []);
   // The application publishes entries ordered by leaf hash.
   raw.sort((a, b) => (a.hash < b.hash ? -1 : 1));
   const log = new MerkleLog();
   for (const r of raw) log.append(r.bytes);
 
   const questions: Record<string, Record<string, number>> = {};
-  for (const choice of choices) {
+  for (const [i, choice] of choices.entries()) {
+    if (replacedSet.has(i)) continue;
     for (const [q, o] of Object.entries(typeof choice === "string" ? { q1: choice } : choice)) {
       questions[q] ??= {};
       questions[q][o] = (questions[q][o] ?? 0) + 1;
     }
   }
+  const results: Fixture["results"] = {
+    status: "closed",
+    turnout: choices.length - replacedSet.size,
+    counts: questions["q1"] ?? {},
+    questions: Object.entries(questions).map(([id, counts]) => ({ id, counts })),
+  };
   return {
     ledger: {
       formatVersion: 1,
@@ -59,14 +70,12 @@ export function buildFixture(choices: (string | Record<string, string>)[], optio
       root: log.root(),
       size: raw.length,
       countingKey: sealed && options.publishKey !== false ? keys.countingKey : null,
+      approval: { rule: "majority", approvals: 2, eligible: 3, at: "2026-11-27T15:00:00.000Z", digest: "a".repeat(64) },
+      replaced: raw.filter((r) => replacedSet.has(r.index)).map((r) => r.receipt).sort(),
+      results,
       entries: raw.map((r) => ({ receipt: r.receipt, entry: r.entry })),
     },
-    results: {
-      status: "closed",
-      turnout: choices.length,
-      counts: questions["q1"] ?? {},
-      questions: Object.entries(questions).map(([id, counts]) => ({ id, counts })),
-    },
+    results,
   };
 }
 

@@ -22,6 +22,17 @@ export interface ResultsSettings {
   readonly status: PollStatus;
   readonly timing: ResultsTiming;
   readonly audience: ResultsAudience;
+  /** The totals stay unseen after the close until administrators release them. */
+  readonly holdResults?: boolean;
+  /** When the results were released, or null. */
+  readonly resultsReleasedAt?: string | null;
+  /** The number of ballots cast is shown to nobody until the totals are. */
+  readonly hideCount?: boolean;
+}
+
+/** The poll is closed and its results wait for administrators to release them. */
+export function resultsHeld(poll: ResultsSettings): boolean {
+  return poll.status === "closed" && poll.holdResults === true && !poll.resultsReleasedAt;
 }
 
 export interface Access {
@@ -45,14 +56,16 @@ export function accessTo(poll: ResultsSettings, viewer: Viewer): Access {
   if (poll.status === "draft" || poll.status === "scheduled" || poll.status === "cancelled") return NOTHING;
   if (poll.status === "closed") {
     const allowed = inAudience(poll.audience, viewer);
+    // Held: the number of ballots follows the totals, so it stays unseen as well when the poll hides it.
+    if (resultsHeld(poll)) return { turnout: allowed && poll.hideCount !== true, totals: false };
     return { turnout: allowed, totals: allowed };
   }
   // Open. Until the close, administrators see the number of ballots cast and nothing else, unless results are live.
   if (poll.timing === "live") {
     const allowed = inAudience(poll.audience, viewer);
-    return { turnout: allowed, totals: allowed };
+    return { turnout: allowed && poll.hideCount !== true, totals: allowed };
   }
-  return viewer === "administrator" || viewer === "owner" ? { turnout: true, totals: false } : NOTHING;
+  return (viewer === "administrator" || viewer === "owner") && poll.hideCount !== true ? { turnout: true, totals: false } : NOTHING;
 }
 
 /** A live count over a small roll can reveal how one person voted. */

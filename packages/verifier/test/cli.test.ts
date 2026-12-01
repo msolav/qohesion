@@ -46,6 +46,18 @@ describe("command line", () => {
     expect(t.requested).toEqual([]);
   });
 
+  it("uses embedded results, excludes replaced ballots and prints the approval", async () => {
+    const { ledger } = buildFixture(["yes", "no", "yes", "yes"], { replaced: [3] });
+    const t = io();
+    const code = await run([await write("ledger.json", ledger)], t.io);
+    const text = t.out.join("");
+    expect(code).toBe(0);
+    expect(text).toContain("[PASS] Recount equals the published results");
+    expect(text).toContain("1 replaced ones excluded");
+    expect(text).toContain("rule majority, 2 of 3, 2026-11-27T15:00:00.000Z");
+    expect(text).toContain(`digest ${"a".repeat(64)}`);
+  });
+
   it("exits 1 and prints FAIL for a tampered transcript", async () => {
     const { ledger, results } = buildFixture(["yes", "no", "yes"]);
     const bad = clone(ledger);
@@ -58,7 +70,8 @@ describe("command line", () => {
   });
 
   it("fetches a URL and the results beside it, and nothing else", async () => {
-    const { ledger, results } = buildFixture(["yes", "no", "yes"]);
+    const { ledger: full, results } = buildFixture(["yes", "no", "yes"]);
+    const ledger = { ...full, results: null };
     const base = "https://vote.example.org";
     const t = io({ [`${base}/api/ledger/poll-123?t=abc`]: ledger, [`${base}/api/results/poll-123?t=abc`]: results });
     const code = await run([`${base}/api/ledger/poll-123?t=abc`], t.io);
@@ -68,7 +81,7 @@ describe("command line", () => {
   });
 
   it("skips the totals when the results cannot be fetched, and --strict then fails", async () => {
-    const { ledger } = buildFixture(["yes", "no"]);
+    const ledger = { ...buildFixture(["yes", "no"]).ledger, results: null };
     const url = "https://vote.example.org/api/ledger/p";
     const a = io({ [url]: ledger });
     expect(await run([url], a.io)).toBe(0);

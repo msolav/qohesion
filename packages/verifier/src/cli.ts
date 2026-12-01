@@ -14,9 +14,10 @@ inclusion, sealed ballots (when the counting key is published) and the recount.
 
 Options:
   --receipt CODE      Check that this receipt code (XXXX-XXXX-XXXX) is in the ledger.
-  --results SRC       Published results (file or URL) to compare the recount with. For a URL
+  --results SRC       Published results (file or URL) to compare the recount with. Used
+                      before the results embedded in the transcript. For a URL
                       like https://host/api/ledger/ID the results are read from
-                      https://host/api/results/ID (same host) unless this is given.
+                      https://host/api/results/ID (same host) when the transcript has none.
   --checkpoint VALUE  Checkpoint digest (hex) or text you hold from another source.
   --strict            A skipped check counts as a failure.
   --json              Print the report as JSON.
@@ -103,6 +104,10 @@ export function format(report: Report, source: string): string {
   for (const c of report.checks) lines.push(`[${LABEL[c.status]}] ${c.title}`, `       ${c.detail}`);
   const n = (s: string) => report.checks.filter((c) => c.status === s).length;
   lines.push("");
+  if (report.approval) {
+    const a = report.approval;
+    lines.push("Approval of the poll (informational):", `  rule ${a.rule}, ${a.approvals} of ${a.eligible}, ${a.at}`, `  digest ${a.digest}`, "");
+  }
   if (report.checkpoint) lines.push("Checkpoint (compare with a copy you hold, or timestamp it):", ...report.checkpoint.text.trimEnd().split("\n").map((l) => `  ${l}`), `  digest ${report.checkpoint.digest}`, "");
   lines.push(`Result: ${report.ok ? "PASS" : "FAIL"} (${n("pass")} passed, ${n("fail")} failed, ${n("skip")} skipped)`);
   if (report.ok) lines.push("A pass shows the list is consistent with its root and the count follows from it. It does not show that other people were shown the same list: compare checkpoints.");
@@ -118,8 +123,8 @@ export async function run(argv: readonly string[], io: Io = defaultIo): Promise<
     let results: unknown;
     if (args.results !== undefined) {
       results = await load(args.results, io);
-    } else if (isRecord(transcript) && "results" in transcript) {
-      results = transcript["results"];
+    } else if (isRecord(transcript) && isRecord(transcript["results"])) {
+      results = transcript["results"]; // the transcript carries its results
     } else {
       const derived = isUrl(args.source) ? resultsUrlFor(args.source) : null;
       if (derived) {

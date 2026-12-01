@@ -14,7 +14,7 @@ import { approvalRequired, decide, type Answer, type ApprovalPolicy, type Tally 
  * others give a permit that the administrator uses by doing the action again: it may need a secret that is never stored
  * (a counting key, a new key), or the exact content that was approved.
  */
-export type ApprovalKind = "publish_poll" | "set_policy" | "space_settings" | "open_scheduled" | "close_poll" | "cancel_poll" | "add_roll" | "add_key" | "revoke_key" | "delete_space";
+export type ApprovalKind = "publish_poll" | "set_policy" | "space_settings" | "open_scheduled" | "close_poll" | "release_results" | "cancel_poll" | "add_roll" | "add_key" | "revoke_key" | "delete_space";
 const APPLIED_ON_APPROVAL: ReadonlySet<ApprovalKind> = new Set(["set_policy", "space_settings"]);
 export type RequestStatus = "pending" | "approved" | "rejected" | "lapsed" | "applied" | "superseded" | "blocked";
 

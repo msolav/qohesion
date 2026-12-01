@@ -634,6 +634,14 @@ describe("a count that anyone can check", () => {
     for (const b of pub?.ballots ?? []) expect(opened.find((o) => o.receipt === b.receipt)?.choice).toBe(b.choice);
   });
 
+  it("writes no position of casting into the published entries, so the order of casting stays unknown", () => {
+    const { poll, key, tokens } = transparentPoll();
+    must(service.castBallot(tokens[0] ?? "", "for"));
+    must(service.castBallot(tokens[1] ?? "", "abstain"));
+    must(service.closePoll(owner, poll.id, key));
+    for (const e of service.ledgerEntries(poll.id, "anyone") ?? []) expect(Object.keys(JSON.parse(e.entry) as object)).not.toContain("seq");
+  });
+
   it("publishes nothing when the poll does not publish its count, and nothing to someone who may not see the results", () => {
     const quiet = transparentPoll({ publishCount: false });
     must(service.castBallot(quiet.tokens[0] ?? "", "for"));
@@ -860,6 +868,65 @@ describe("approvals between administrators", () => {
     const poll = draft();
     const asked = must(service.requestPublication(owner, poll.id)).request;
     expect(service.answerApproval(board, asked?.id ?? "", "approve", asked?.digest ?? "")).toEqual({ ok: false, error: "forbidden" });
+  });
+});
+
+describe("held results and a hidden count", () => {
+  function closedPoll(over: Partial<PollInput> = {}) {
+    const poll = must(service.createPoll(owner, input({ audience: "voters", anonymity: "secret", showVoted: false, ...over })));
+    must(service.addToRoll(owner, poll.id, "a@example.com\nb@example.com"));
+    must(service.openPoll(owner, poll.id));
+    const tokens = [...service.voterTokens(owner, poll.id).values()];
+    must(service.castBallot(tokens[0] ?? "", "for"));
+    must(service.closePoll(owner, poll.id));
+    return poll;
+  }
+
+  it("shows no total after the close until the results are released, once", () => {
+    const poll = closedPoll({ holdResults: true });
+    expect(service.resultsFor(poll.id, "voter")).toMatchObject({ held: true, counts: null });
+    expect(service.resultsFor(poll.id, "owner")).toMatchObject({ held: true, counts: null });
+    must(service.releaseResults(owner, poll.id));
+    expect(service.resultsFor(poll.id, "voter")).toMatchObject({ held: false, turnout: 1 });
+    expect(service.resultsFor(poll.id, "voter")?.counts?.["for"]).toBe(1);
+    expect(service.releaseResults(owner, poll.id)).toEqual({ ok: false, error: "already_released" });
+    expect(service.history(owner, poll.id).some((h) => h.action === "released")).toBe(true);
+  });
+
+  it("does not release a poll that does not hold its results", () => {
+    const poll = closedPoll();
+    expect(service.releaseResults(owner, poll.id)).toEqual({ ok: false, error: "locked" });
+  });
+
+  it("hides the number of ballots from everyone while the poll is open", () => {
+    const poll = must(service.createPoll(owner, input({ audience: "voters", anonymity: "secret", showVoted: false, hideCount: true })));
+    must(service.addToRoll(owner, poll.id, "a@example.com\nb@example.com"));
+    must(service.openPoll(owner, poll.id));
+    must(service.castBallot([...service.voterTokens(owner, poll.id).values()][0] ?? "", "for"));
+    expect(service.resultsFor(poll.id, "owner")?.turnout).toBeNull();
+    expect(service.resultsFor(poll.id, "administrator")?.turnout).toBeNull();
+    must(service.closePoll(owner, poll.id));
+    expect(service.resultsFor(poll.id, "voter")?.turnout).toBe(1);
+  });
+
+  it("refuses these settings where they could not hold", () => {
+    expect(service.createPoll(owner, input({ timing: "live", holdResults: true }))).toEqual({ ok: false, error: "hold_needs_close" });
+    expect(service.createPoll(owner, input({ hideCount: true }))).toEqual({ ok: false, error: "hide_count_needs_anonymous" });
+    expect(service.createPoll(owner, input({ anonymity: "secret", showVoted: false, timing: "live", hideCount: true }))).toEqual({ ok: false, error: "hide_count_needs_anonymous" });
+  });
+
+  it("changes the digest of what is approved only when one of them is on", () => {
+    must(service.createKey(owner, { label: "Clerk", owner: false, administrator: true }));
+    must(service.setApprovalPolicy(owner, { rule: "all", abstention: "neutral", delayHours: 168 }));
+    const digest = (over: Partial<PollInput>) => {
+      const poll = must(service.createPoll(owner, input(over)));
+      must(service.addToRoll(owner, poll.id, "a@example.com\nb@example.com"));
+      return must(service.requestPublication(owner, poll.id)).request?.digest;
+    };
+    const plain = digest({});
+    expect(plain).toBeDefined();
+    expect(digest({ holdResults: false, hideCount: false })).toBe(plain);
+    expect(digest({ holdResults: true })).not.toBe(plain);
   });
 });
 

@@ -18,6 +18,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     approval: service().pollApprovalState(session, params.id),
     actions: {
       close_poll: service().actionApprovalState(session, "close_poll", params.id),
+      release_results: service().actionApprovalState(session, "release_results", params.id),
       cancel_poll: service().actionApprovalState(session, "cancel_poll", params.id),
       open_scheduled: service().actionApprovalState(session, "open_scheduled", params.id),
     },
@@ -64,6 +65,16 @@ export const actions: Actions = {
       const asked = askedFor(service(), session, result.error, "close_poll", params.id);
       if (asked) return { requested: asked };
       return fail(400, { error: result.error, step: "close" as const });
+    }
+    redirect(303, `/console/polls/${params.id}/results`);
+  },
+  release: ({ locals, params }) => {
+    const session = needSession(locals);
+    const result = service().releaseResults(session, params.id);
+    if (!result.ok) {
+      const asked = askedFor(service(), session, result.error, "release_results", params.id);
+      if (asked) return { requested: asked };
+      return fail(400, { error: result.error });
     }
     redirect(303, `/console/polls/${params.id}/results`);
   },

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Qohesion contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { accessTo, liveResultsWarning, type ResultsAudience, type Viewer } from "./results-rules.js";
+import { accessTo, liveResultsWarning, resultsHeld, type ResultsAudience, type Viewer } from "./results-rules.js";
 
 const viewers: Viewer[] = ["owner", "administrator", "voter", "anyone"];
 const audiences: ResultsAudience[] = ["owner", "administrators", "voters", "anyone"];
@@ -48,5 +48,29 @@ describe("results visibility", () => {
     expect(liveResultsWarning("live", 3)).toBe(true);
     expect(liveResultsWarning("live", 5)).toBe(false);
     expect(liveResultsWarning("close", 3)).toBe(false);
+  });
+});
+
+describe("held results and a hidden count", () => {
+  const closed = { status: "closed", timing: "close", audience: "anyone", holdResults: true } as const;
+
+  it("withholds the totals of a closed poll until its results are released", () => {
+    for (const v of viewers) expect(accessTo(closed, v).totals).toBe(false);
+    for (const v of viewers) expect(accessTo({ ...closed, resultsReleasedAt: "2027-01-02T00:00:00.000Z" }, v).totals).toBe(true);
+    expect(resultsHeld(closed)).toBe(true);
+    expect(resultsHeld({ ...closed, resultsReleasedAt: "2027-01-02T00:00:00.000Z" })).toBe(false);
+    expect(resultsHeld({ ...closed, status: "open" })).toBe(false);
+  });
+
+  it("keeps the number of ballots from everyone while it is hidden, administrators included", () => {
+    const open = { status: "open", timing: "close", audience: "voters", hideCount: true } as const;
+    for (const v of viewers) expect(accessTo(open, v)).toEqual({ turnout: false, totals: false });
+    expect(accessTo({ ...closed, audience: "voters", hideCount: true }, "voter")).toEqual({ turnout: false, totals: false });
+    expect(accessTo({ ...open, status: "closed" }, "voter")).toEqual({ turnout: true, totals: true });
+  });
+
+  it("changes nothing for a poll that sets neither", () => {
+    expect(accessTo({ status: "open", timing: "close", audience: "voters" }, "administrator")).toEqual({ turnout: true, totals: false });
+    expect(accessTo({ status: "closed", timing: "close", audience: "voters" }, "voter")).toEqual({ turnout: true, totals: true });
   });
 });

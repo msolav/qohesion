@@ -41,6 +41,8 @@
     /** What the poll tells about its list of answers, its published count and cancelling. Absent for a poll that says nothing of them. */
     readonly publishCount?: boolean;
     readonly lockCancel?: boolean;
+    readonly holdResults?: boolean;
+    readonly hideCount?: boolean;
     readonly emailReceipt?: boolean;
     readonly showVoted?: boolean;
     readonly disclosure?: Disclosure | null;
@@ -136,6 +138,8 @@
       ...(poll.enrollment ? { enrollment: poll.enrollment } : {}),
       publishCount: poll.publishCount ?? false,
       lockCancel: poll.lockCancel ?? false,
+      holdResults: poll.holdResults ?? false,
+      hideCount: poll.hideCount ?? false,
       emailReceipt: poll.emailReceipt ?? false,
       showVoted: poll.showVoted ?? true,
       disclosure: poll.disclosure ?? null,

@@ -115,6 +115,8 @@
       </ul>
       <p class="cx-help gap">{m.results.total}: {total}{#if leaders > 1} · {m.results.tie}{/if}</p>
     {/if}
+  {:else if view.held}
+    <div class="cx-notice gap"><div><b>{m.results.heldTitle}</b><p>{m.results.heldText}</p></div></div>
   {:else if view.pending}
     <div class="cx-notice gap"><div><b>{m.seal.pendingTitle}</b><p>{m.seal.pendingText}</p></div></div>
   {:else if blocked === "timing"}

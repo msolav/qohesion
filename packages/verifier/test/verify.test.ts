@@ -101,7 +101,9 @@ describe("verifyTranscript", () => {
   it("fails a removed ballot, a wrong size and a wrong root", () => {
     const { ledger, results } = buildFixture(CHOICES);
     const removed = clone(ledger);
-    removed.entries.splice(1, 1);
+    removed.results = null;
+    // Remove the ballot with sequence number 0: removing the last one would leave no gap (an undetectable case).
+    removed.entries.splice(removed.entries.findIndex((e) => (JSON.parse(e.entry) as { seq: number }).seq === 0), 1);
     const r1 = verifyTranscript(removed, { results });
     expect(r1.ok).toBe(false);
     expect(failed(r1)).toEqual(expect.arrayContaining(["size", "root", "sequence"]));
@@ -194,5 +196,77 @@ describe("verifyTranscript", () => {
     const mixed = clone(ledger);
     mixed.entries[0] = foreign.ledger.entries[0]!;
     expect(status(verifyTranscript(mixed), "entries")).toBe("fail");
+  });
+
+  it("leaves replaced ballots out of the recount and the totals, and says how many", () => {
+    // Ballots 0 and 2 were replaced by later ones of the same people: only 5 count.
+    const { ledger } = buildFixture(CHOICES, { replaced: [0, 2] });
+    expect(ledger.replaced).toHaveLength(2);
+    const report = verifyTranscript(ledger);
+    expect(failed(report)).toEqual([]);
+    expect(report.ok).toBe(true);
+    expect(report.replaced).toBe(2);
+    expect(status(report, "replaced")).toBe("pass");
+    expect(report.tally).toEqual({ q1: { yes: 3, no: 1, abstain: 1 } });
+    expect(report.checks.find((c) => c.id === "recount")!.detail).toContain("5 ballots counted, 2 replaced ones excluded");
+  });
+
+  it("fails the totals when replaced ballots are counted anyway, or when the list is wrong", () => {
+    const { ledger } = buildFixture(CHOICES, { replaced: [0, 2] });
+    const stripped = clone(ledger);
+    stripped.replaced = [];
+    const r1 = verifyTranscript(stripped);
+    expect(failed(r1)).toEqual(["totals"]);
+    const unknown = clone(ledger);
+    unknown.replaced = ["ZZZZ-ZZZZ-ZZZZ"];
+    expect(status(verifyTranscript(unknown), "replaced")).toBe("fail");
+    const twice = clone(ledger);
+    twice.replaced = [ledger.replaced[0]!, ledger.replaced[0]!];
+    expect(status(verifyTranscript(twice), "replaced")).toBe("fail");
+    const all = clone(ledger);
+    all.replaced = ledger.entries.map((e) => e.receipt);
+    expect(status(verifyTranscript(all), "replaced")).toBe("fail");
+    const hidden = clone(ledger) as Partial<typeof ledger>;
+    delete hidden.replaced;
+    const r2 = verifyTranscript(hidden);
+    expect(status(r2, "replaced")).toBe("skip");
+    expect(status(r2, "totals")).toBe("fail");
+    expect(r2.checks.find((c) => c.id === "totals")!.detail).toContain("does not say which ballots were replaced");
+  });
+
+  it("uses the results embedded in the transcript, and prefers an explicit one", () => {
+    const { ledger, results } = buildFixture(CHOICES);
+    expect(status(verifyTranscript(ledger), "totals")).toBe("pass");
+    const wrong = clone(ledger);
+    wrong.results!.questions[0]!.counts["yes"] = 1;
+    wrong.results!.counts["yes"] = 1;
+    expect(failed(verifyTranscript(wrong))).toEqual(["totals"]);
+    // An explicit results argument wins over the embedded ones.
+    expect(status(verifyTranscript(wrong, { results }), "totals")).toBe("pass");
+    // Embedded results withheld from this viewer: skipped.
+    const none = clone(ledger);
+    none.results = null;
+    expect(status(verifyTranscript(none), "totals")).toBe("skip");
+  });
+
+  it("reads the approval block and entries without sequence numbers", () => {
+    const { ledger } = buildFixture(CHOICES, { sealed: false });
+    expect(verifyTranscript(ledger).approval).toEqual(ledger.approval);
+    const noApproval = clone(ledger);
+    noApproval.approval = null;
+    expect(verifyTranscript(noApproval).approval).toBeNull();
+    // New entries carry no `seq`: the entries are rebuilt without it, and the check is skipped.
+    const entries = ledger.entries.map(({ entry }) => {
+      const { seq: _seq, ...rest } = JSON.parse(entry) as { seq: number };
+      return JSON.stringify(rest);
+    });
+    const bytesOf = (t: string) => new TextEncoder().encode(t);
+    const hashed = entries.map((entry) => ({ entry, hash: toHex(hashLeaf(bytesOf(entry))) })).sort((a, b) => (a.hash < b.hash ? -1 : 1));
+    const log = new MerkleLog();
+    for (const h of hashed) log.append(bytesOf(h.entry));
+    const noSeq = { ...clone(ledger), root: log.root(), entries: hashed.map((h) => ({ receipt: receiptCode(h.hash), entry: h.entry })), replaced: [] as string[] };
+    const report = verifyTranscript(noSeq, { results: buildFixture(CHOICES).results });
+    expect(status(report, "sequence")).toBe("skip");
+    expect(failed(report)).toEqual([]);
   });
 });

@@ -136,6 +136,11 @@
   // Reminders go to those who have not voted, which a roll that does not show who has voted cannot tell.
   $effect(() => { if (privacy === "anonymous") autoReminder = "none"; });
   let lockCancel = $state(start?.lockCancel ?? false);
+  let holdResults = $state(start?.holdResults ?? false);
+  let hideCount = $state(start?.hideCount ?? false);
+  // Held results and a hidden count need results at the close, and a hidden count a roll that shows nobody.
+  $effect(() => { if (timing !== "close") holdResults = false; });
+  $effect(() => { if (timing !== "close" || privacy !== "anonymous") hideCount = false; });
   let paged = $state(start?.paged ?? true);
   let lateRoll = $state(start?.lateRoll ?? false);
   let enrollOpen = $state(start?.enrollment?.open ?? false);
@@ -245,6 +250,8 @@
     enrollment,
     publishCount,
     lockCancel,
+    holdResults,
+    hideCount,
     emailReceipt,
     showVoted,
     disclosure: { name: discName, email: discEmail, reference: discRef },
@@ -274,6 +281,8 @@
       enrollment,
       publishCount,
       lockCancel,
+      holdResults,
+      hideCount,
       emailReceipt,
       showVoted,
       disclosure: { name: discName, email: discEmail, reference: discRef },
@@ -722,6 +731,8 @@
         <label class="cx-choice check has-ico"><input type="checkbox" name="publish_count" value="yes" bind:checked={publishCount} /><span><i class="ico"><UiIcon name="eye" /></i><b>{m.form.publishLabel}</b><small>{m.form.publishHelp}</small></span></label>
         <label class="cx-choice check has-ico"><input type="checkbox" name="email_receipt" value="yes" bind:checked={emailReceipt} onchange={() => (emailReceiptSet = true)} /><span><i class="ico"><UiIcon name="mail" /></i><b>{m.form.emailReceiptLabel}</b><small>{anonymity === "secret" ? m.form.emailReceiptHelpSecret : m.form.emailReceiptHelp}</small></span></label>
         <label class="cx-choice check has-ico"><input type="checkbox" name="lock_cancel" value="yes" bind:checked={lockCancel} /><span><i class="ico"><UiIcon name="lock" /></i><b>{m.form.lockCancelLabel}</b><small>{m.form.lockCancelHelp}</small></span></label>
+        <label class="cx-choice check has-ico"><input type="checkbox" name="hold_results" value="yes" bind:checked={holdResults} disabled={timing !== "close"} /><span><i class="ico"><UiIcon name="eye" /></i><b>{m.form.holdLabel}</b><small>{m.form.holdHelp}</small></span></label>
+        <label class="cx-choice check has-ico"><input type="checkbox" name="hide_count" value="yes" bind:checked={hideCount} disabled={timing !== "close" || privacy !== "anonymous"} /><span><i class="ico"><UiIcon name="mask" /></i><b>{m.form.hideCountLabel}</b><small>{timing !== "close" || privacy !== "anonymous" ? m.form.hideCountNeeds : m.form.hideCountHelp}</small></span></label>
       </fieldset>
       </div>
       {#if problem && step === 3}<p class="cx-error" role="alert">{problem}</p>{/if}

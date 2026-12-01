@@ -44,7 +44,7 @@
             </p>
           </div>
           <div class="side">
-            {#if poll.rollCount}<RollStrip total={poll.rollCount} voted={poll.turnout ?? 0} label={`${poll.turnout ?? 0} ${m.results.of} ${poll.rollCount}`} />{/if}
+            {#if poll.rollCount && poll.turnout !== null}<RollStrip total={poll.rollCount} voted={poll.turnout ?? 0} label={`${poll.turnout ?? 0} ${m.results.of} ${poll.rollCount}`} />{/if}
             <span class="cx-chip {poll.status}">{m.status[poll.status]}</span>
           </div>
         </a>

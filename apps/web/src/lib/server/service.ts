@@ -25,7 +25,7 @@ import { GOVERNANCE_SCHEMA, GovernanceLog, type GovernanceRecord } from "./gover
 import { DEFAULT_COLLECT, DEFAULT_DISCLOSURE, asksAnything, digestOfDisclosure, isAsk, isEmailMode, isNameMode, isReferenceMode, readCollect, readDisclosure, showsNobody, signatoryLabel, type Collect, type Disclosure } from "../disclosure.js";
 import { parseRollText, rollAddresses } from "../roll-line.js";
 import { MAX_ENROLL_CODE, MAX_ENROLL_DOMAINS, NO_ENROLLMENT, domainAllowed, isDomain, readEnrollment, type Enrollment } from "../enrollment.js";
-import { accessTo, isAnonymity, isAudience, isTiming, type Access, type Anonymity, type PollStatus, type ResultsAudience, type ResultsTiming, type Viewer } from "../results-rules.js";
+import { accessTo, resultsHeld, isAnonymity, isAudience, isTiming, type Access, type Anonymity, type PollStatus, type ResultsAudience, type ResultsTiming, type Viewer } from "../results-rules.js";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -86,7 +86,7 @@ export interface PollApprovalState {
 }
 
 /** Actions that wait for a permit once the organization asks for approval. Doing the action uses the permit up. */
-export type ActionKind = "open_scheduled" | "close_poll" | "cancel_poll" | "add_roll" | "add_key" | "revoke_key" | "delete_space";
+export type ActionKind = "open_scheduled" | "close_poll" | "release_results" | "cancel_poll" | "add_roll" | "add_key" | "revoke_key" | "delete_space";
 
 export interface ActionApprovalState {
   readonly required: boolean;
@@ -196,6 +196,12 @@ export interface Poll {
   readonly keyThreshold: number;
   /** Once the first ballot is cast, the poll can no longer be cancelled. */
   readonly lockCancel: boolean;
+  /** After the close, the totals stay unseen until administrators release them (with the approval the organization asks for). */
+  readonly holdResults: boolean;
+  /** When the results were released, or null. */
+  readonly resultsReleasedAt: string | null;
+  /** The number of ballots cast is shown to nobody until the totals are. Needs a close-time count and a roll that does not show who voted. */
+  readonly hideCount: boolean;
   /** The ballot is shown one page at a time (introduction, rules, question, check) rather than all on one page. */
   readonly paged: boolean;
   /** Administrators may keep adding participants after the poll opens (they are marked as late). Stated to voters. */
@@ -282,6 +288,8 @@ export interface PollInput {
   readonly publishCount: boolean;
   readonly keyThreshold: number;
   readonly lockCancel: boolean;
+  readonly holdResults?: boolean;
+  readonly hideCount?: boolean;
   readonly paged: boolean;
   readonly lateRoll: boolean;
   /** Open enrollment. Absent: closed, only addresses typed by administrators. */
@@ -320,6 +328,8 @@ export interface ResultsView {
   readonly status: PollStatus;
   /** The poll closed but its sealed ballots are not counted yet. */
   readonly pending: boolean;
+  /** The poll closed and administrators have not released its results. */
+  readonly held: boolean;
   readonly access: Access;
   readonly turnout: number | null;
   readonly counts: Readonly<Record<string, number>> | null;
@@ -353,7 +363,7 @@ CREATE TABLE IF NOT EXISTS polls (
   id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, title TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', description TEXT NOT NULL,
   kind TEXT NOT NULL, options TEXT NOT NULL, status TEXT NOT NULL, timing TEXT NOT NULL, audience TEXT NOT NULL, theme TEXT NOT NULL,
   close_after_hours INTEGER, opens_at TEXT, allow_change INTEGER NOT NULL DEFAULT 0, close_rules TEXT, created_at TEXT NOT NULL, opened_at TEXT, closes_at TEXT, closed_at TEXT, roll_code TEXT, roll_count INTEGER,
-  encrypted INTEGER NOT NULL DEFAULT 0, public_key TEXT, counted INTEGER NOT NULL DEFAULT 1, mark_fill INTEGER NOT NULL DEFAULT 0, anonymity TEXT NOT NULL DEFAULT 'secret', i18n TEXT, auto_reminder TEXT NOT NULL DEFAULT 'none', auto_reminder_by TEXT, last_auto_reminder_on TEXT, publish_count INTEGER NOT NULL DEFAULT 0, lock_cancel INTEGER NOT NULL DEFAULT 0, published_key TEXT, cancelled_by TEXT, cancelled_ballots INTEGER, key_threshold INTEGER NOT NULL DEFAULT 1);
+  encrypted INTEGER NOT NULL DEFAULT 0, public_key TEXT, counted INTEGER NOT NULL DEFAULT 1, mark_fill INTEGER NOT NULL DEFAULT 0, anonymity TEXT NOT NULL DEFAULT 'secret', i18n TEXT, auto_reminder TEXT NOT NULL DEFAULT 'none', auto_reminder_by TEXT, last_auto_reminder_on TEXT, publish_count INTEGER NOT NULL DEFAULT 0, lock_cancel INTEGER NOT NULL DEFAULT 0, published_key TEXT, cancelled_by TEXT, cancelled_ballots INTEGER, key_threshold INTEGER NOT NULL DEFAULT 1, hold_results INTEGER NOT NULL DEFAULT 0, results_released_at TEXT, hide_count INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS roll (
   id INTEGER PRIMARY KEY AUTOINCREMENT, poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE, address TEXT NOT NULL,
   fingerprint TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, status TEXT NOT NULL, late INTEGER NOT NULL, added_at TEXT NOT NULL,
@@ -414,6 +424,9 @@ export class Service {
     addIfMissing("polls", columns, "key_threshold", "INTEGER NOT NULL DEFAULT 1");
     addIfMissing("polls", columns, "publish_count", "INTEGER NOT NULL DEFAULT 0");
     addIfMissing("polls", columns, "lock_cancel", "INTEGER NOT NULL DEFAULT 0");
+    addIfMissing("polls", columns, "hold_results", "INTEGER NOT NULL DEFAULT 0");
+    addIfMissing("polls", columns, "results_released_at", "TEXT");
+    addIfMissing("polls", columns, "hide_count", "INTEGER NOT NULL DEFAULT 0");
     addIfMissing("polls", columns, "paged", "INTEGER NOT NULL DEFAULT 1");
     addIfMissing("polls", columns, "late_roll", "INTEGER NOT NULL DEFAULT 1");
     addIfMissing("polls", columns, "enrollment", "TEXT");
@@ -641,6 +654,9 @@ export class Service {
       ...(poll.questions.length > 1 ? { questions: poll.questions } : {}),
       // Likewise, only when set, so that polls made before it keep their digest.
       ...(poll.disclosure ? { disclosure: digestOfDisclosure(poll.disclosure) } : {}),
+      // The two settings of what is shown of the count: only when on.
+      ...(poll.holdResults ? { holdResults: true } : {}),
+      ...(poll.hideCount ? { hideCount: true } : {}),
       // What voters are asked, only when something is, so that earlier polls keep their digest.
       ...(asksAnything(poll.collect) ? { collect: poll.collect, referenceLabel: poll.referenceLabel } : {}),
       // Only when it differs from what the anonymity gives by default, so that earlier polls keep their digest.
@@ -984,6 +1000,9 @@ export class Service {
       publishCount: r["publish_count"] === 1,
       keyThreshold: Number(r["key_threshold"] ?? 1),
       lockCancel: r["lock_cancel"] === 1,
+      holdResults: r["hold_results"] === 1,
+      resultsReleasedAt: typeof r["results_released_at"] === "string" ? r["results_released_at"] : null,
+      hideCount: r["hide_count"] === 1,
       paged: r["paged"] !== 0,
       lateRoll: r["late_roll"] !== 0,
       enrollment: readEnrollment(typeof r["enrollment"] === "string" ? r["enrollment"] : null),
@@ -1045,6 +1064,9 @@ export class Service {
     if (input.description.length > 2000) return "description_too_long";
     if (!isTiming(input.timing) || !isAudience(input.audience)) return "invalid_results";
     if (input.encrypted && input.timing === "live") return "encryption_needs_close";
+    if (input.holdResults && input.timing !== "close") return "hold_needs_close";
+    // A roll that shows who has voted, or live totals, would give the count away.
+    if (input.hideCount && (input.timing !== "close" || input.anonymity !== "secret" || input.showVoted !== false)) return "hide_count_needs_anonymous";
     if (!isAnonymity(input.anonymity)) return "invalid_results";
     if (!isAutoReminder(input.autoReminder)) return "invalid_results";
     if (input.disclosure && (!isNameMode(input.disclosure.name) || !isEmailMode(input.disclosure.email) || (input.disclosure.reference !== undefined && !isReferenceMode(input.disclosure.reference)))) return "invalid_results";
@@ -1149,9 +1171,9 @@ export class Service {
     const id = this.#id();
     this.#transaction(() => {
       this.#run(
-        `INSERT INTO polls (id, space_id, title, question, description, kind, options, status, timing, audience, theme, opens_at, closes_at, close_rules, allow_change, encrypted, counted, mark_fill, anonymity, i18n, auto_reminder, auto_reminder_by, publish_count, lock_cancel, key_threshold, paged, late_roll, enrollment, disclosure, collect, reference_label, receipt_email, show_voted, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        id, session.spaceId, input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, this.#iso(),
+        `INSERT INTO polls (id, space_id, title, question, description, kind, options, status, timing, audience, theme, opens_at, closes_at, close_rules, allow_change, encrypted, counted, mark_fill, anonymity, i18n, auto_reminder, auto_reminder_by, publish_count, lock_cancel, hold_results, hide_count, key_threshold, paged, late_roll, enrollment, disclosure, collect, reference_label, receipt_email, show_voted, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, session.spaceId, input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.holdResults ? 1 : 0, input.hideCount ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, this.#iso(),
       );
       this.#writeQuestions(id, input);
       this.#log(id, session, "created", "");
@@ -1168,8 +1190,8 @@ export class Service {
     const error = this.#validatePoll(input);
     if (error) return problem(error);
     this.#run(
-      "UPDATE polls SET title = ?, question = ?, description = ?, kind = ?, options = ?, timing = ?, audience = ?, theme = ?, opens_at = ?, closes_at = ?, close_rules = ?, allow_change = ?, encrypted = ?, counted = ?, mark_fill = ?, anonymity = ?, i18n = ?, auto_reminder = ?, auto_reminder_by = ?, publish_count = ?, lock_cancel = ?, key_threshold = ?, paged = ?, late_roll = ?, enrollment = ?, disclosure = ?, collect = ?, reference_label = ?, receipt_email = ?, show_voted = ? WHERE id = ?",
-      input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, pollId,
+      "UPDATE polls SET title = ?, question = ?, description = ?, kind = ?, options = ?, timing = ?, audience = ?, theme = ?, opens_at = ?, closes_at = ?, close_rules = ?, allow_change = ?, encrypted = ?, counted = ?, mark_fill = ?, anonymity = ?, i18n = ?, auto_reminder = ?, auto_reminder_by = ?, publish_count = ?, lock_cancel = ?, hold_results = ?, hide_count = ?, key_threshold = ?, paged = ?, late_roll = ?, enrollment = ?, disclosure = ?, collect = ?, reference_label = ?, receipt_email = ?, show_voted = ? WHERE id = ?",
+      input.title.trim(), input.question.trim(), input.description.trim(), input.kind, JSON.stringify(this.#optionsOf(input)), input.timing, input.audience, input.theme, input.opensAt, input.closesAt, JSON.stringify(input.rules), input.allowChange ? 1 : 0, input.encrypted ? 1 : 0, input.encrypted ? 0 : 1, input.markFill ? 1 : 0, input.anonymity, JSON.stringify(input.translations), input.autoReminder, input.autoReminder === "none" ? null : session.label, input.publishCount ? 1 : 0, input.lockCancel ? 1 : 0, input.holdResults ? 1 : 0, input.hideCount ? 1 : 0, input.keyThreshold, input.paged ? 1 : 0, input.lateRoll ? 1 : 0, JSON.stringify(input.enrollment ?? NO_ENROLLMENT), JSON.stringify(input.disclosure ?? DEFAULT_DISCLOSURE), JSON.stringify(input.collect ?? DEFAULT_COLLECT), (input.referenceLabel ?? "").trim(), (input.emailReceipt ?? input.anonymity === "named") ? 1 : 0, input.anonymity === "named" || input.showVoted !== false ? 1 : 0, pollId,
     );
     this.#writeQuestions(pollId, input);
     const next = this.getPoll(pollId);
@@ -1609,6 +1631,28 @@ export class Service {
   }
 
   /**
+   * Releases the results of a closed poll that holds them: from then on the audience of the poll sees the totals. It is an
+   * action that waits for the approval the organization asks for, like closing by hand.
+   */
+  releaseResults(session: Session, pollId: string): Result<Poll> {
+    return this.#transaction((): Result<Poll> => {
+      const poll = this.pollFor(session, pollId);
+      if (!poll) return problem("not_found");
+      if (poll.status !== "closed" || !poll.holdResults) return problem("locked");
+      if (poll.resultsReleasedAt) return problem("already_released");
+      // A sealed poll cannot be released before its ballots are counted: there is nothing to release yet.
+      if (poll.encrypted && !poll.counted) return problem("not_counted");
+      const gate = this.#gate(poll.spaceId, "release_results", pollId, null);
+      if (!gate.ok) return gate;
+      this.#run("UPDATE polls SET results_released_at = ? WHERE id = ?", this.#iso(), pollId);
+      this.#use(gate.value);
+      this.#log(pollId, session, "released", "");
+      const next = this.getPoll(pollId);
+      return next ? ok(next) : problem("not_found");
+    });
+  }
+
+  /**
    * Cancels a poll: its results are never revealed to anyone. The ballots are erased, so that they cannot be read later
    * either. Possible while the poll is scheduled or open, or closed with sealed ballots not yet counted. A poll whose
    * results have been published cannot be cancelled.
@@ -1786,13 +1830,14 @@ export class Service {
       }
 
       const seq = Number(this.#one("SELECT COUNT(*) AS n FROM ballots WHERE poll_id = ?", poll.id)?.["n"] ?? 0);
+      // The position is a key of the table and is never written into the entry: the entries are published in the order of their hashes, and a position inside each would give back the order of casting.
       // A sealed ballot is encrypted before it is stored: the table keeps no readable choice until the count.
       const publicKey = poll.encrypted ? String(this.#one("SELECT public_key FROM polls WHERE id = ?", poll.id)?.["public_key"] ?? "") : "";
       const entry = poll.encrypted
-        ? JSON.stringify({ v: ids.length === 1 ? 1 : 2, poll: poll.id, seq, sealed: seal(publicKey, choice) })
+        ? JSON.stringify({ v: ids.length === 1 ? 1 : 2, poll: poll.id, sealed: seal(publicKey, choice) })
         : ids.length === 1
-          ? JSON.stringify({ v: 1, poll: poll.id, seq, choice, nonce: randomBytes(12).toString("base64url") })
-          : JSON.stringify({ v: 2, poll: poll.id, seq, answers: JSON.parse(choice) as Record<string, string>, nonce: randomBytes(12).toString("base64url") });
+          ? JSON.stringify({ v: 1, poll: poll.id, choice, nonce: randomBytes(12).toString("base64url") })
+          : JSON.stringify({ v: 2, poll: poll.id, answers: JSON.parse(choice) as Record<string, string>, nonce: randomBytes(12).toString("base64url") });
       // Only a poll that lets members change their vote ties a ballot to a pseudonym of its voter, so that the count can keep
       // the last one. The pseudonym shows who voted, never what, because such a poll is always sealed.
       const tag = poll.allowChange ? base32(createHmac("sha256", this.#secret).update(`tag\n${poll.id}\n${String(row["fingerprint"])}`).digest(), 26) : null;
@@ -1881,6 +1926,7 @@ export class Service {
     return {
       status: poll.status,
       pending,
+      held: resultsHeld(poll),
       access,
       turnout: access.turnout && totals ? totals.turnout : null,
       counts: access.totals && totals ? totals.counts : null,

@@ -45,7 +45,7 @@ export interface ConsoleMessages {
     readonly keyModeTitle: string; readonly keyOne: string; readonly keyOneText: string; readonly keyShared: string; readonly keySharedText: string; readonly keyThresholdLabel: string; readonly keyNeedsAdmins: string; readonly keyNeedsSealed: string;
     readonly presetTitle: string; readonly presetHelp: string; readonly presets: Names<"secret" | "verifiable" | "open"> & { readonly points: Readonly<Record<"secret" | "verifiable" | "open", readonly string[]>>; readonly examplesLabel: string; readonly examples: Readonly<Record<"secret" | "verifiable" | "open", readonly string[]>> }; readonly presetCustom: string; readonly presetCustomTitle: string; readonly presetCustomText: string;
     readonly emailReceiptLabel: string; readonly emailReceiptHelp: string; readonly emailReceiptHelpSecret: string;
-    readonly publishLabel: string; readonly publishHelp: string; readonly lockCancelLabel: string; readonly lockCancelHelp: string;
+    readonly publishLabel: string; readonly publishHelp: string; readonly holdLabel: string; readonly holdHelp: string; readonly hideCountLabel: string; readonly hideCountHelp: string; readonly hideCountNeeds: string; readonly lockCancelLabel: string; readonly lockCancelHelp: string;
     readonly reminderTitle: string; readonly reminderHelp: string; readonly reminderNone: string; readonly reminderDaily: string; readonly reminderBefore: string; readonly reminderNeedsMail: string;
     readonly languagesTitle: string; readonly languagesHelp: string; readonly defaultLanguage: string; readonly missingLanguage: string;
     readonly opening: string; readonly openManual: string; readonly openDate: string; readonly openAt: string; readonly closeAt: string; readonly closeHelp: string; readonly dateTime: { readonly date: string; readonly time: string; readonly tomorrow: string; readonly days3: string; readonly week: string; readonly weeks2: string; readonly none: string };
@@ -59,7 +59,7 @@ export interface ConsoleMessages {
     readonly facts: string; readonly rollCount: string; readonly rollCode: string; readonly rollCodeNote: string; readonly voted: string; readonly turnout: string;
     readonly openedAt: string; readonly closesAt: string; readonly closedAt: string; readonly manual: string;
     readonly openNow: string; readonly openNote: string; readonly openNeedsRoll: string; readonly closeNow: string; readonly closeNote: string; readonly deletePoll: string; readonly confirmDelete: string; readonly confirmOpen: string; readonly confirmClose: string;
-    readonly edit: string; readonly draftNote: string; readonly openNote2: string; readonly closedNote: string;
+    readonly edit: string; readonly draftNote: string; readonly openNote2: string; readonly closedNote: string; readonly countHidden: string; readonly heldNote: string; readonly release: string; readonly confirmRelease: string;
     readonly settings: string; readonly resultsRule: string;
     readonly cancelNow: string; readonly cancelNote: string; readonly confirmCancel: string; readonly cancelledNote: string;
     readonly scheduleNow: string; readonly scheduleNote: string; readonly unschedule: string; readonly scheduledNote: string; readonly openInstead: string; readonly opensOn: string; readonly closesRules: string; readonly noDeadline: string;
@@ -73,7 +73,7 @@ export interface ConsoleMessages {
   };
   readonly results: {
     readonly title: string; readonly live: string; readonly updated: string; readonly updating: string; readonly turnout: string; readonly of: string; readonly votes: string; readonly total: string;
-    readonly hiddenTitle: string; readonly hiddenText: string; readonly hiddenAdminText: string; readonly notAllowedTitle: string; readonly notAllowedText: string;
+    readonly heldTitle: string; readonly heldText: string; readonly hiddenTitle: string; readonly hiddenText: string; readonly hiddenAdminText: string; readonly notAllowedTitle: string; readonly notAllowedText: string;
     readonly publicationTitle: string; readonly publicationText: string; readonly publicationKey: string; readonly publicationKeyText: string; readonly replaced: string; readonly receiptColumn: string; readonly choiceColumn: string; readonly downloadLedger: string;
     readonly answersTitle: string; readonly answersWho: string; readonly answersChoice: string;
     readonly finalTitle: string; readonly ledger: string; readonly ledgerText: string; readonly root: string; readonly size: string; readonly receipts: string;
@@ -124,7 +124,7 @@ export interface ConsoleMessages {
   };
   readonly approval: {
     readonly title: string; readonly lede: string; readonly empty: string; readonly openTitle: string; readonly recentTitle: string;
-    readonly kindPublish: string; readonly kindPolicy: string; readonly kindSettings: string; readonly kindOpenScheduled: string; readonly kindClose: string; readonly kindCancel: string; readonly kindAddRoll: string; readonly kindAddKey: string; readonly kindRevokeKey: string; readonly kindDelete: string;
+    readonly kindPublish: string; readonly kindPolicy: string; readonly kindSettings: string; readonly kindOpenScheduled: string; readonly kindClose: string; readonly kindRelease: string; readonly kindCancel: string; readonly kindAddRoll: string; readonly kindAddKey: string; readonly kindRevokeKey: string; readonly kindDelete: string;
     readonly requested: string; readonly requestedSee: string; readonly pendingOne: string; readonly answerRecorded: string; readonly approvedUse: string;
     readonly asked: string; readonly expires: string; readonly counts: string; readonly code: string;
     readonly approve: string; readonly reject: string; readonly abstain: string;
@@ -278,6 +278,11 @@ const en: ConsoleMessages = {
     emailReceiptHelpSecret: "The receipt code is sent to the address of the participant only. Where ballots are published beside their codes, anyone who reads that email can find the answer.",
     publishLabel: "Published count",
     publishHelp: "After the poll closes, everyone who sees the results also sees the list of ballots, each with its receipt code and its choice. For encrypted ballots the counting key is published too. Anyone can then add the lines up and find their own ballot.",
+    holdLabel: "Results held",
+    holdHelp: "After the close, totals stay unseen until administrators release them.",
+    hideCountLabel: "Number of ballots hidden",
+    hideCountHelp: "Nobody sees how many ballots were cast until the totals appear.",
+    hideCountNeeds: "Needs results at the close and a roll that shows nobody.",
     lockCancelLabel: "No cancelling",
     lockCancelHelp: "Once voting has begun, the poll can only run to its end, so a result cannot be buried.",
     reminderTitle: "Automatic reminders",
@@ -367,6 +372,10 @@ const en: ConsoleMessages = {
     confirmDelete: "Delete this draft and its roll?",
     confirmOpen: "Open the poll now? The roll and the settings cannot be changed afterwards.",
     confirmClose: "Close the poll now? Voting ends and cannot resume.",
+    countHidden: "The number of ballots is hidden until the totals appear.",
+    heldNote: "Closed. Results stay unseen until released.",
+    release: "Release results",
+    confirmRelease: "Release the results to their audience now?",
     edit: "Edit",
     draftNote: "Draft. Nobody can vote yet.",
     openNote2: "Voting is open.",
@@ -431,6 +440,8 @@ const en: ConsoleMessages = {
     of: "of",
     votes: "votes",
     total: "Total",
+    heldTitle: "Results held",
+    heldText: "Totals appear once administrators release them.",
     hiddenTitle: "Results are not shown yet",
     hiddenText: "Totals appear when the poll closes.",
     hiddenAdminText: "Totals appear when the poll closes. The number of ballots cast is shown below.",
@@ -469,7 +480,7 @@ const en: ConsoleMessages = {
   history: {
     title: "History",
     empty: "Nothing yet.",
-    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", attested: "Permission to contact confirmed", messages_stopped: "A participant stopped messages", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
+    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", attested: "Permission to contact confirmed", messages_stopped: "A participant stopped messages", released: "Results released", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
   },
   space: {
     title: "Organization",
@@ -697,6 +708,7 @@ const en: ConsoleMessages = {
     kindSettings: "Change the organization’s details",
     kindOpenScheduled: "Open the scheduled poll “{title}” before its date",
     kindClose: "Close the poll “{title}” before its end",
+    kindRelease: "Release the results of “{title}”",
     kindCancel: "Cancel the poll “{title}”",
     kindAddRoll: "Add {n} participants to the poll “{title}”",
     kindAddKey: "Create a key for {label} ({roles})",
@@ -728,7 +740,7 @@ const en: ConsoleMessages = {
     lapsedText: "The request lapsed without a decision.",
     staleTitle: "This draft changed after approval was asked",
     staleText: "Answers given before the change no longer count. Changed: {fields}. Ask again to start over.",
-    fields: { questions: "questions", title: "title", question: "question", description: "details", kind: "kind", options: "options", translations: "translations", timing: "results timing", audience: "results audience", theme: "template", opensAt: "opening date", closesAt: "closing date", rules: "closing rules", allowChange: "changing a vote", encrypted: "encryption", markFill: "mark style", anonymity: "anonymity", disclosure: "list of signatories", publishCount: "published count", lockCancel: "cancelling", keyThreshold: "counting key", paged: "pages", lateRoll: "adding participants", autoReminder: "automatic reminders", roll: "participants" },
+    fields: { questions: "questions", title: "title", question: "question", description: "details", kind: "kind", options: "options", translations: "translations", timing: "results timing", audience: "results audience", theme: "template", opensAt: "opening date", closesAt: "closing date", rules: "closing rules", allowChange: "changing a vote", encrypted: "encryption", markFill: "mark style", anonymity: "anonymity", disclosure: "list of signatories", publishCount: "published count", lockCancel: "cancelling", holdResults: "held results", hideCount: "ballot count", keyThreshold: "counting key", paged: "pages", lateRoll: "adding participants", autoReminder: "automatic reminders", roll: "participants" },
     policyTitle: "Approval between administrators",
     policyText: "Publishing a poll, and changes to the organization, can need the agreement of other administrators. With one administrator nothing is asked. Once a rule is on, changing it needs approval under the rule in force.",
     ruleLabel: "Rule",
@@ -871,6 +883,10 @@ const en: ConsoleMessages = {
     receipt_unavailable: "This installation cannot send email.",
     receipt_failed: "The email could not be sent. The code above is still valid.",
     reminder_needs_voters_known: "Automatic reminders need the roll to show who has voted. Choose no reminder, or let the roll show who has voted.",
+    hold_needs_close: "Held results need results shown at the close.",
+    hide_count_needs_anonymous: "Hiding the number of ballots needs results at the close and a roll that does not show who has voted.",
+    already_released: "The results were already released.",
+    not_counted: "Count the ballots first.",
     cancel_locked: "This poll can no longer be cancelled: voting has begun and the poll was set to run to its end.",
     not_open: "This poll is not open yet.",
     already_voted: "A ballot was already submitted with this link.",
@@ -1023,6 +1039,11 @@ const fr: ConsoleMessages = {
     emailReceiptHelpSecret: "Le code de reçu est envoyé à l’adresse du participant seulement. Lorsque les bulletins sont publiés à côté de leur code, toute personne qui lit ce courriel peut retrouver la réponse.",
     publishLabel: "Décompte publié",
     publishHelp: "Après la fermeture du scrutin, toutes les personnes qui voient les résultats voient aussi la liste des bulletins, chacun avec son code de reçu et son choix. Pour des bulletins chiffrés, la clé de dépouillement est publiée aussi. Chacun peut alors additionner les lignes et retrouver son bulletin.",
+    holdLabel: "Résultats retenus",
+    holdHelp: "Après la fermeture, les totaux restent masqués jusqu’à leur libération par les administrateurs.",
+    hideCountLabel: "Nombre de bulletins masqué",
+    hideCountHelp: "Personne ne voit combien de bulletins ont été déposés avant l’affichage des totaux.",
+    hideCountNeeds: "Exige des résultats à la fermeture et une liste qui n’indique personne.",
     lockCancelLabel: "Aucune annulation",
     lockCancelHelp: "Après le premier bulletin, le scrutin ne peut que se rendre à son terme: un résultat ne peut pas être enterré.",
     reminderTitle: "Rappels automatiques",
@@ -1112,6 +1133,10 @@ const fr: ConsoleMessages = {
     confirmDelete: "Supprimer ce brouillon et sa liste?",
     confirmOpen: "Ouvrir le scrutin maintenant? La liste et les paramètres ne pourront plus être modifiés.",
     confirmClose: "Fermer le scrutin maintenant? Le vote prend fin et ne peut pas reprendre.",
+    countHidden: "Le nombre de bulletins est masqué jusqu’à l’affichage des totaux.",
+    heldNote: "Fermé. Les résultats restent masqués jusqu’à leur libération.",
+    release: "Libérer les résultats",
+    confirmRelease: "Libérer maintenant les résultats à leurs destinataires?",
     edit: "Modifier",
     draftNote: "Brouillon. Personne ne peut voter pour l’instant.",
     openNote2: "Le vote est ouvert.",
@@ -1176,6 +1201,8 @@ const fr: ConsoleMessages = {
     of: "sur",
     votes: "votes",
     total: "Total",
+    heldTitle: "Résultats retenus",
+    heldText: "Les totaux apparaissent une fois libérés par les administrateurs.",
     hiddenTitle: "Les résultats ne sont pas encore affichés",
     hiddenText: "Les totaux apparaissent à la fermeture du scrutin.",
     hiddenAdminText: "Les totaux apparaissent à la fermeture du scrutin. Le nombre de bulletins déposés est affiché plus bas.",
@@ -1214,7 +1241,7 @@ const fr: ConsoleMessages = {
   history: {
     title: "Historique",
     empty: "Rien pour l’instant.",
-    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", attested: "Permission de joindre confirmée", messages_stopped: "Un participant a arrêté les messages", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
+    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", attested: "Permission de joindre confirmée", messages_stopped: "Un participant a arrêté les messages", released: "Résultats libérés", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
   },
   space: {
     title: "Organisation",
@@ -1442,6 +1469,7 @@ const fr: ConsoleMessages = {
     kindSettings: "Changer les renseignements de l’organisation",
     kindOpenScheduled: "Ouvrir le scrutin planifié « {title} » avant sa date",
     kindClose: "Fermer le scrutin « {title} » avant son terme",
+    kindRelease: "Libérer les résultats de « {title} »",
     kindCancel: "Annuler le scrutin « {title} »",
     kindAddRoll: "Ajouter {n} participants au scrutin « {title} »",
     kindAddKey: "Créer une clé pour {label} ({roles})",
@@ -1473,7 +1501,7 @@ const fr: ConsoleMessages = {
     lapsedText: "La demande a expiré sans décision.",
     staleTitle: "Ce brouillon a changé après la demande d’approbation",
     staleText: "Les réponses données avant le changement ne comptent plus. Modifié: {fields}. Demander de nouveau pour recommencer.",
-    fields: { questions: "questions", title: "titre", question: "question", description: "détails", kind: "type", options: "options", translations: "traductions", timing: "moment des résultats", audience: "destinataires des résultats", theme: "modèle", opensAt: "date d’ouverture", closesAt: "date de fermeture", rules: "règles de fermeture", allowChange: "modification du vote", encrypted: "chiffrement", markFill: "style des marques", anonymity: "anonymat", disclosure: "liste des signataires", publishCount: "décompte publié", lockCancel: "annulation", keyThreshold: "clé de dépouillement", paged: "pages", lateRoll: "ajout de participants", autoReminder: "rappels automatiques", roll: "participants" },
+    fields: { questions: "questions", title: "titre", question: "question", description: "détails", kind: "type", options: "options", translations: "traductions", timing: "moment des résultats", audience: "destinataires des résultats", theme: "modèle", opensAt: "date d’ouverture", closesAt: "date de fermeture", rules: "règles de fermeture", allowChange: "modification du vote", encrypted: "chiffrement", markFill: "style des marques", anonymity: "anonymat", disclosure: "liste des signataires", publishCount: "décompte publié", lockCancel: "annulation", holdResults: "résultats retenus", hideCount: "nombre de bulletins", keyThreshold: "clé de dépouillement", paged: "pages", lateRoll: "ajout de participants", autoReminder: "rappels automatiques", roll: "participants" },
     policyTitle: "Approbation entre administrateurs",
     policyText: "La publication d’un scrutin et les changements de l’organisation peuvent demander l’accord d’autres administrateurs. Avec un seul administrateur, rien n’est demandé. Une fois une règle activée, la changer demande une approbation selon la règle en vigueur.",
     ruleLabel: "Règle",
@@ -1616,6 +1644,10 @@ const fr: ConsoleMessages = {
     receipt_unavailable: "Cette installation ne peut pas envoyer de courriel.",
     receipt_failed: "Le courriel n’a pas pu être envoyé. Le code ci-dessus reste valide.",
     reminder_needs_voters_known: "Les rappels automatiques exigent que la liste indique qui a voté. Choisir aucun rappel, ou laisser la liste indiquer qui a voté.",
+    hold_needs_close: "Des résultats retenus exigent un affichage à la fermeture.",
+    hide_count_needs_anonymous: "Masquer le nombre de bulletins exige un affichage à la fermeture et une liste qui n’indique pas qui a voté.",
+    already_released: "Les résultats ont déjà été libérés.",
+    not_counted: "Dépouiller d’abord les bulletins.",
     cancel_locked: "Ce scrutin ne peut plus être annulé: le vote a commencé et le scrutin a été réglé pour aller à son terme.",
     not_open: "Ce scrutin n’est pas encore ouvert.",
     already_voted: "Un bulletin a déjà été déposé avec ce lien.",

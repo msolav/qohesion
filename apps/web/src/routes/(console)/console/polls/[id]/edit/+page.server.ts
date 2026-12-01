@@ -34,6 +34,8 @@ export const load: PageServerLoad = ({ locals, params, parent }) => {
       autoReminder: poll.autoReminder,
       publishCount: poll.publishCount,
       lockCancel: poll.lockCancel,
+      holdResults: poll.holdResults,
+      hideCount: poll.hideCount,
       paged: poll.paged,
       lateRoll: poll.lateRoll,
       enrollment: poll.enrollment,

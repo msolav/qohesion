@@ -139,6 +139,8 @@ export function parsePollForm(data: FormData, timeZone: string = DEFAULT_TIME_ZO
     reminderPermission: text(data, "reminder_permission") === "yes",
     publishCount: text(data, "publish_count") === "yes",
     lockCancel: text(data, "lock_cancel") === "yes",
+    holdResults: text(data, "hold_results") === "yes",
+    hideCount: text(data, "hide_count") === "yes",
     paged: text(data, "paged") === "yes",
     lateRoll: text(data, "late_roll") === "yes" || text(data, "enroll") === "open",
     enrollment: { open: text(data, "enroll") === "open", code: text(data, "enroll_code").trim(), domains: text(data, "enroll") === "open" ? parseDomains(text(data, "enroll_domains")) : [] },

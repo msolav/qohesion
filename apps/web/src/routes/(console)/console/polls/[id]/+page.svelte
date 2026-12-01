@@ -47,7 +47,7 @@
   </div>
 {/if}
 {#if form && "requested" in form && form.requested}<p class="cx-notice gap" role="status">{m.approval.requested} <a href="/console/approvals">{m.approval.requestedSee}</a></p>{/if}
-{#each [data.actions.close_poll, data.actions.cancel_poll, data.actions.open_scheduled] as pending (pending.request?.id ?? pending.state)}
+{#each [data.actions.close_poll, data.actions.release_results, data.actions.cancel_poll, data.actions.open_scheduled] as pending (pending.request?.id ?? pending.state)}
   {#if pending.request}
     {#if pending.state === "approved"}<p class="cx-notice gap" role="status">{m.approval.approvedUse}</p>{/if}
     <div class="cx-approvals gap"><ApprovalCard request={pending.request} locale={data.locale} timeZone={data.timeZone} me={data.me} canAnswer={data.canAnswer} showLink={false} /></div>
@@ -64,11 +64,15 @@
 <section class="cx-section first" aria-labelledby="facts-h">
   <h2 id="facts-h">{m.poll.facts}</h2>
   <div class="cx-ticket gap">
+    {#if data.turnout === null && poll.hideCount}
+      <div class="cx-turnout"><p class="cx-help">{m.poll.countHidden}</p></div>
+    {:else}
     <div class="cx-turnout">
       <p class="figure"><b>{data.turnout ?? 0}</b><span>{m.results.of} {poll.rollCount ?? data.rollSize}</span></p>
       <p class="cx-help">{m.poll.voted}{#if data.turnout !== null && (poll.rollCount ?? 0) > 0}<span class="sep" aria-hidden="true">·</span>{Math.round((data.turnout / (poll.rollCount ?? 1)) * 100)} %{/if}</p>
       <RollStrip total={poll.rollCount ?? data.rollSize} voted={data.turnout ?? 0} label={`${data.turnout ?? 0} ${m.results.of} ${poll.rollCount ?? data.rollSize}`} />
     </div>
+    {/if}
     {#if poll.rollCode}
       <div class="cx-stub">
         <p class="cx-help">{m.poll.rollCode}</p>
@@ -197,6 +201,11 @@
     <form id="f-cancel" method="POST" action="?/cancel" use:enhance></form>
     <div class="cx-actions gap"><ConfirmAction formId="f-cancel" label={m.poll.cancelNow} message={m.poll.confirmCancel} backLabel={m.common.back} kind="danger" /></div>
   {:else}
+    {#if poll.holdResults && !poll.resultsReleasedAt}
+      <p class="cx-notice" role="note">{m.poll.heldNote}</p>
+      <form id="f-release" method="POST" action="?/release" use:enhance></form>
+      <div class="cx-actions gap"><ConfirmAction formId="f-release" label={m.poll.release} message={m.poll.confirmRelease} backLabel={m.common.back} /></div>
+    {/if}
     <div class="cx-actions"><a class="cx-btn" href="/console/polls/{poll.id}/results">{m.poll.results}</a></div>
   {/if}
 </section>

@@ -44,6 +44,7 @@ export interface GuideMessages {
     readonly method: Readonly<Record<"yes-no" | "single", { readonly badge: string; readonly text: string }>>;
     readonly methodMany: { readonly badge: string; readonly text: string };
     readonly closingPlain: string;
+    readonly heldBadge: string;
     readonly identity: { readonly off: { readonly badge: string; readonly text: string }; readonly onText: string; readonly shown: string; readonly required: string; readonly optional: string; readonly defaultReference: string };
     /** Descriptions written to stand alone: each names its subject and never opens with a pronoun that points back to a badge. */
     readonly texts: {
@@ -51,6 +52,8 @@ export interface GuideMessages {
       readonly change: { readonly allowed: string; readonly final: string };
       readonly seal: { readonly sealed: string; readonly plainSecret: string; readonly plainNamed: string };
       readonly roll: { readonly note: string; readonly fixed: string; readonly late: string; readonly open: string; readonly openCode: string; readonly openDomains: string };
+      readonly held: string;
+      readonly countHidden: string;
       readonly named: string;
       readonly secret: string;
       readonly secretVoters: string;
@@ -135,6 +138,7 @@ const en: GuideMessages = {
     },
     methodMany: { badge: "{n} questions", text: "The ballot has {n} questions, with one answer to each. Each question is counted on its own." },
     closingPlain: "The poll closes at the time shown. An administrator can also close it earlier.",
+    heldBadge: "Released by administrators",
     identity: {
       off: { badge: "Nothing asked", text: "Participants give no information when voting. The roll entry holds only what administrators entered." },
       onText: "Participants enter this information when voting, and the information is stored with the roll entry. Administrators read the information in full.",
@@ -162,6 +166,8 @@ const en: GuideMessages = {
         openCode: "Joining asks for an access code.",
         openDomains: "Allowed domains: {domains}.",
       },
+      held: "After the close, totals stay unseen until administrators release them.",
+      countHidden: "The number of ballots cast is shown to nobody before the totals.",
       named: "Each answer is recorded with the address of the participant who gave it, and shown with that address to {who}.",
       secret: "Each ballot is recorded without the name of the participant. The record holds no reference from a ballot to a participant, nor from a participant to a ballot. The roll does not show who has voted: only the number of ballots is known.",
       secretVoters: "Each ballot is recorded without the name of the participant. The record holds no reference from a ballot to a participant. The roll shows who has voted, never what was chosen.",
@@ -551,6 +557,7 @@ const fr: GuideMessages = {
     },
     methodMany: { badge: "{n} questions", text: "Le bulletin compte {n} questions, avec une réponse à chacune. Chaque question est comptée séparément." },
     closingPlain: "Le scrutin ferme à l’heure indiquée. L’administration peut aussi le fermer plus tôt.",
+    heldBadge: "Libérés par l’administration",
     identity: {
       off: { badge: "Rien de demandé", text: "Les participants ne donnent aucun renseignement en votant. L’entrée de la liste contient seulement ce que l’administration a saisi." },
       onText: "Les participants saisissent ces renseignements en votant, et les renseignements sont conservés avec l’entrée de la liste. L’administration lit les renseignements en entier.",
@@ -578,6 +585,8 @@ const fr: GuideMessages = {
         openCode: "L’inscription demande un code d’accès.",
         openDomains: "Domaines permis: {domains}.",
       },
+      held: "Après la fermeture, les totaux restent masqués jusqu’à leur libération par l’administration.",
+      countHidden: "Le nombre de bulletins déposés n’est montré à personne avant les totaux.",
       named: "Chaque réponse est enregistrée avec l’adresse de la personne participante qui l’a donnée, et affichée avec cette adresse {who}.",
       secret: "Chaque bulletin est enregistré sans le nom de la personne participante. Le registre ne contient aucune référence d’un bulletin à un participant, ni d’un participant à un bulletin. La liste n’indique pas qui a voté: seul le nombre de bulletins est connu.",
       secretVoters: "Chaque bulletin est enregistré sans le nom de la personne participante. Le registre ne contient aucune référence d’un bulletin à un participant. La liste indique qui a voté, jamais ce qui a été choisi.",

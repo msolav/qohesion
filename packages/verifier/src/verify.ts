@@ -15,6 +15,14 @@ export interface Check {
 /** Counts by option, for each question id. */
 export type Tally = Record<string, Record<string, number>>;
 
+export interface Approval {
+  readonly rule: string;
+  readonly approvals: number;
+  readonly eligible: number;
+  readonly at: string;
+  readonly digest: string;
+}
+
 export interface Report {
   readonly poll: string | null;
   readonly size: number | null;
@@ -22,6 +30,10 @@ export interface Report {
   /** The checkpoint text and digest of the published ledger, to compare with a copy held elsewhere. */
   readonly checkpoint: { readonly text: string; readonly digest: string } | null;
   readonly tally: Tally | null;
+  /** How the poll was approved, as published (informational, not a check). Null when none is recorded or the field is absent. */
+  readonly approval: Approval | null;
+  /** Ballots left out of the recount because a later ballot of the same person replaced them. */
+  readonly replaced: number;
   readonly checks: readonly Check[];
   /** No check failed (and none was skipped, in strict mode). */
   readonly ok: boolean;
@@ -30,7 +42,7 @@ export interface Report {
 export interface Options {
   /** A receipt code as the voter has it. */
   readonly receipt?: string | undefined;
-  /** The published results (the JSON of the results endpoint). */
+  /** The published results (the JSON of the results endpoint). Replaces the `results` field of the transcript when given. */
   readonly results?: unknown;
   /** A checkpoint digest (hexadecimal) or checkpoint text obtained somewhere other than from the server being checked. */
   readonly checkpoint?: string | undefined;
@@ -62,7 +74,7 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
     return status;
   };
   const done = (partial: Partial<Report> = {}): Report => ({
-    poll: null, size: null, root: null, checkpoint: null, tally: null, ...partial, checks,
+    poll: null, size: null, root: null, checkpoint: null, tally: null, approval: null, replaced: 0, ...partial, checks,
     ok: checks.every((c) => c.status === "pass" || (c.status === "skip" && !options.strict)),
   });
 
@@ -82,7 +94,16 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
     add("format", "fail", "Transcript format", "A field is missing or has the wrong type (poll, root, size, countingKey, entries of receipt and entry).");
     return done();
   }
+  const replacedField = (transcript as { replaced?: unknown }).replaced;
+  if (replacedField !== undefined && !(Array.isArray(replacedField) && replacedField.every((c) => typeof c === "string"))) {
+    add("format", "fail", "Transcript format", "`replaced` must be a list of receipt codes.");
+    return done();
+  }
   add("format", "pass", "Transcript format", "formatVersion 1.");
+  const approvalField = (transcript as { approval?: unknown }).approval;
+  const approval: Approval | null = isRecord(approvalField) && typeof approvalField["rule"] === "string" && typeof approvalField["approvals"] === "number" && typeof approvalField["eligible"] === "number" && typeof approvalField["at"] === "string" && typeof approvalField["digest"] === "string"
+    ? { rule: approvalField["rule"], approvals: approvalField["approvals"], eligible: approvalField["eligible"], at: approvalField["at"], digest: approvalField["digest"] }
+    : null;
   const publishedSize = size as number;
   const rows = entries as Entry[];
   const base = { poll, size: publishedSize, root };
@@ -197,29 +218,46 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
     }
   }
 
-  // 11. Recount
+  // 11. Replaced ballots: a later ballot of the same person stands in their place, so the count leaves them out
+  const replacedCodes = new Set((replacedField as string[] | undefined ?? []).map((c) => normalizeReceiptCode(c) ?? c));
+  const unknownReplaced = [...replacedCodes].filter((c) => !rows.some((r) => r.receipt === c));
+  const replacedIndex = new Set(rows.flatMap((r, i) => (replacedCodes.has(r.receipt) ? [i] : [])));
+  if (replacedField === undefined) {
+    add("replaced", "skip", "Replaced ballots are listed in the ledger", "The transcript has no `replaced` list.");
+  } else if (unknownReplaced.length > 0 || replacedCodes.size !== replacedField.length) {
+    add("replaced", "fail", "Replaced ballots are listed in the ledger", unknownReplaced.length > 0 ? `Receipt ${list(unknownReplaced)} is listed as replaced and is not an entry.` : "A receipt is listed twice as replaced.");
+  } else if (replacedIndex.size >= rows.length && rows.length > 0) {
+    add("replaced", "fail", "Replaced ballots are listed in the ledger", "Every ballot is listed as replaced: nothing would count.");
+  } else {
+    add("replaced", "pass", "Replaced ballots are listed in the ledger", replacedIndex.size === 0 ? "None replaced." : `${replacedIndex.size} replaced ballots, left out of the recount.`);
+  }
+  const excluded = unknownReplaced.length === 0 ? replacedIndex.size : 0;
+
+  // 12. Recount
   let tally: Tally | null = null;
   if (readable) {
     tally = {};
-    for (const answers of ballots) {
+    ballots.forEach((answers, i) => {
+      if (replacedIndex.has(i) && excluded > 0) return;
       for (const [question, option] of Object.entries(answers ?? {})) {
-        const own = (tally[question] ??= {});
+        const own = (tally![question] ??= {});
         own[option] = (own[option] ?? 0) + 1;
       }
-    }
+    });
     const summary = Object.entries(tally).map(([q, counts]) => `${q}: ${Object.entries(counts).map(([o, n]) => `${o}=${n}`).join(" ")}`).join("; ");
-    add("recount", "pass", "Ballots recounted per question", `${ballots.length} ballots. ${summary || "(none)"}.`);
+    add("recount", "pass", "Ballots recounted per question", `${ballots.length - excluded} ballots counted${excluded > 0 ? `, ${excluded} replaced ones excluded` : ""}. ${summary || "(none)"}.`);
   } else {
     add("recount", "skip", "Ballots recounted per question", "Not possible: some ballots are unreadable.");
   }
 
-  // 12. Totals against the published results
-  const results = isRecord(options.results) ? options.results : null;
+  // 13. Totals against the published results
+  const given = options.results !== undefined ? options.results : (transcript as { results?: unknown }).results;
+  const results = isRecord(given) ? given : null;
   const published = publishedTotals(results);
   if (!tally) {
     add("totals", "skip", "Recount equals the published results", "No recount to compare.");
   } else if (!published) {
-    add("totals", "skip", "Recount equals the published results", results === null ? "No published results given (--results)." : "The results file holds no totals (not shown to this viewer, or not counted yet).");
+    add("totals", "skip", "Recount equals the published results", results === null ? "No published results in the transcript, and none given (--results)." : "The results file holds no totals (not shown to this viewer, or not counted yet).");
   } else {
     const diffs: string[] = [];
     for (const question of new Set([...Object.keys(published), ...Object.keys(tally)])) {
@@ -233,13 +271,13 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
       }
     }
     const turnout = results?.["turnout"];
-    const hint = diffs.length > 0 && typeof turnout === "number" && turnout < rows.length
-      ? ` The ledger holds ${rows.length} ballots for a turnout of ${turnout}: if the poll lets members change their vote, replaced ballots are not marked in the ledger and cannot be told apart here.`
+    const hint = diffs.length > 0 && replacedField === undefined && typeof turnout === "number" && turnout < rows.length
+      ? ` The ledger holds ${rows.length} ballots for a turnout of ${turnout}: if the poll lets members change their vote, the transcript does not say which ballots were replaced.`
       : "";
     add("totals", diffs.length === 0 ? "pass" : "fail", "Recount equals the published results", diffs.length === 0 ? "Every option of every question has the published total." : `${list(diffs, 8)}.${hint}`);
   }
 
-  return done({ ...base, checkpoint: cp, tally });
+  return done({ ...base, checkpoint: cp, tally, approval, replaced: excluded });
 }
 
 /** Totals by question from the results endpoint: `questions` when present, else `counts` as question q1. Null when withheld. */
