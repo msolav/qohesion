@@ -158,6 +158,20 @@ describe("polls and the roll", () => {
     expect(service.roll(owner, poll.id).map((e) => e.address)).toEqual(["a@example.com", "b@example.com"]);
   });
 
+  it("leaves out domains that accept no email and offers a correction for a likely typo", () => {
+    const poll = must(service.createPoll(owner, input()));
+    const r = must(service.addToRoll(owner, poll.id, "a@nowhere.invalid\nb@gmial.com\nc@example.com", new Map([["nowhere.invalid", "no_such_domain"]])));
+    expect(r.added).toBe(2);
+    expect(r.rejected).toEqual([{ line: "a@nowhere.invalid", reason: "domain" }]);
+    expect(r.suggestions).toEqual([{ address: "b@gmial.com", suggestion: "b@gmail.com" }]);
+  });
+
+  it("writes the confirmation of permission to the history with the wording version", () => {
+    const poll = must(service.createPoll(owner, input()));
+    service.recordAttestation(owner, poll.id, 1);
+    expect(service.history(owner, poll.id)[0]).toMatchObject({ action: "attested", detail: expect.stringMatching(/ · v1$/) });
+  });
+
   it("will not open without a roll, and freezes the roll code and count when it opens", () => {
     const poll = must(service.createPoll(owner, input()));
     expect(service.openPoll(owner, poll.id)).toEqual({ ok: false, error: "roll_empty" });

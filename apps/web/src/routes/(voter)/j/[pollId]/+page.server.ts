@@ -5,6 +5,7 @@ import { createLimiter } from "#lib/limiter.js";
 import { localize } from "#lib/poll-i18n.js";
 import { isTestEdition, service } from "#lib/server/runtime.js";
 import { mailConfigured, sendInvitations } from "#lib/server/mail.js";
+import { refusedDomains } from "#lib/server/domain-mail.js";
 
 /** Joining sends an email, so it is limited three ways: by visitor, by address (nobody's inbox is filled), and by poll (the daily budget of messages is shared). */
 const byVisitor = createLimiter({ max: 10, windowMs: 10 * 60_000 });
@@ -30,6 +31,8 @@ export const actions: Actions = {
     const code = typeof data?.get("code") === "string" ? String(data?.get("code")) : "";
     if (!byVisitor.hit(getClientAddress()) || !byAddress.hit(`${params.pollId}\n${address.toLowerCase()}`) || !byPoll.hit(params.pollId)) return fail(429, { error: "enroll_too_many", address });
     if (!mailConfigured()) return fail(503, { error: "enroll_mail_failed", address });
+    // A domain that accepts no email is the same as an address that is not valid.
+    if ((await refusedDomains([address])).size > 0) return fail(400, { error: "enroll_address_invalid", address });
     const joined = service().enroll(params.pollId, address, code);
     if (!joined.ok) return fail(400, { error: joined.error, address });
     const { poll, token, id } = joined.value;

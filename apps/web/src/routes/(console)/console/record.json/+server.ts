@@ -7,7 +7,7 @@ import { needSession } from "#lib/server/web.js";
 export const GET: RequestHandler = ({ locals }) => {
   const download = service().governanceDownload(needSession(locals));
   if (!download) error(403, "Forbidden");
-  return new Response(JSON.stringify(download, null, 2), {
+  return new Response(JSON.stringify({ formatVersion: 1, ...download }, null, 2), {
     headers: { "content-type": "application/json; charset=utf-8", "content-disposition": 'attachment; filename="qohesion-record.json"', "cache-control": "no-store" },
   });
 };

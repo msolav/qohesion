@@ -34,6 +34,8 @@ Text, one field per line, ending with a line feed: `qohesion-checkpoint-v1`, the
 
 Each construction carries its version in its input (`qohesion-roll-v1`, `qohesion-checkpoint-v1`). A change creates a new version identifier. The verifier supports every past version (ADR 0004, section 5).
 
+Each exported file (the ledger of a poll and the record of governance) also carries a `formatVersion` number at the top level, 1 for the current layout. A layout change raises the number. A reader refuses a number it does not know.
+
 ## Consequences
 
 - A verifier can be written in any language from this record and the RFC, and checked against the pinned values.

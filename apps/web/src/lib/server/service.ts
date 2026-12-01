@@ -1202,7 +1202,7 @@ export class Service {
   }
 
   /** Adds addresses typed or pasted by an administrator. Returns what was added and what was left out, and why. */
-  addToRoll(session: Session, pollId: string, text: string): Result<{ added: number; duplicates: number; rejected: readonly { line: string; reason: "invalid" | "disposable" }[] }> {
+  addToRoll(session: Session, pollId: string, text: string, refused: ReadonlyMap<string, string> = new Map()): Result<{ added: number; duplicates: number; rejected: readonly { line: string; reason: "invalid" | "disposable" | "domain" }[]; suggestions: readonly { address: string; suggestion: string }[] }> {
     const poll = this.pollFor(session, pollId);
     if (!poll) return problem("not_found");
     if (poll.status === "closed") return problem("locked");
@@ -1217,7 +1217,8 @@ export class Service {
     if (!gate.ok) return gate;
     let added = 0;
     let duplicates = 0;
-    const rejected: { line: string; reason: "invalid" | "disposable" }[] = [];
+    const rejected: { line: string; reason: "invalid" | "disposable" | "domain" }[] = [];
+    const suggestions: { address: string; suggestion: string }[] = [];
     this.#transaction(() => {
       const count = Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", pollId)?.["n"] ?? 0);
       let room = MAX_ROLL - count;
@@ -1226,6 +1227,11 @@ export class Service {
         const check = checkAddress(entry.address);
         if (!check.ok || !check.normalized) {
           rejected.push({ line, reason: check.issue?.code === "disposable" ? "disposable" : "invalid" });
+          continue;
+        }
+        // A domain that accepts no email: the message would never arrive.
+        if (refused.has(parseAddress(entry.address)?.domain ?? "")) {
+          rejected.push({ line, reason: "domain" });
           continue;
         }
         // The address is kept as typed, for display and for sending. The normalized form only decides who is the same person.
@@ -1244,6 +1250,7 @@ export class Service {
           continue;
         }
         room--;
+        if (check.suggestion) suggestions.push({ address: shown, suggestion: check.suggestion });
         this.#run(
           "INSERT INTO roll (poll_id, address, name, fingerprint, token_hash, status, late, added_at) VALUES (?, ?, ?, ?, ?, 'listed', ?, ?)",
           pollId, shown, entry.name, fingerprint, sha256hex(this.#token(pollId, fingerprint)), poll.status === "open" ? 1 : 0, this.#iso(),
@@ -1255,7 +1262,7 @@ export class Service {
         this.#use(gate.value);
       }
     });
-    return ok({ added, duplicates, rejected });
+    return ok({ added, duplicates, rejected, suggestions });
   }
 
   /**
@@ -1398,6 +1405,12 @@ export class Service {
   /** One line in the history: how many links or reminders went out (a count, no addresses). */
   recordSent(pollId: string, who: Session | string, action: string, count: number): void {
     if (count > 0) this.#log(pollId, who, action, String(count));
+  }
+
+  /** Writes that the organizer confirmed the permission to contact the people on the roll, with the number of the wording confirmed. */
+  recordAttestation(session: Session, pollId: string, version: number): void {
+    const poll = this.pollFor(session, pollId);
+    if (poll) this.#log(pollId, session, "attested", `${poll.organization} · v${version}`);
   }
 
   /** Holds and records in one step, for links already sent. */

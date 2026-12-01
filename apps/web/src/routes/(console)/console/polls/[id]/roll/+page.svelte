@@ -28,7 +28,7 @@
   $effect(() => {
     if (report) addresses = "";
   });
-  const reasons = $derived({ invalid: m.roll.reasonInvalid, disposable: m.roll.reasonDisposable });
+  const reasons = $derived({ invalid: m.roll.reasonInvalid, disposable: m.roll.reasonDisposable, domain: m.roll.reasonDomain });
 </script>
 
 {#if form && "requested" in form && form.requested}<p class="cx-notice gap" role="status">{m.approval.requested} <a href="/console/approvals">{m.approval.requestedSee}</a></p>{/if}
@@ -69,6 +69,10 @@
           {#if report.rejected.length > 0}
             <p><b>{m.roll.rejected}</b></p>
             <ul>{#each report.rejected as r (r.line)}<li><code>{r.line}</code> — {reasons[r.reason]}</li>{/each}</ul>
+          {/if}
+          {#if report.suggestions.length > 0}
+            <p><b>{m.roll.suggestTitle}</b></p>
+            <ul>{#each report.suggestions as s (s.address)}<li>{fill(m.roll.suggestItem, { address: s.address, suggestion: s.suggestion })}</li>{/each}</ul>
           {/if}
         </div>
       </div>

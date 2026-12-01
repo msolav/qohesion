@@ -6,6 +6,8 @@ import { mailConfigured, sendInvitations } from "#lib/server/mail.js";
 import { askedFor, needSession } from "#lib/server/web.js";
 import { mayWrite, writeAgainAt } from "#lib/auto-reminder.js";
 import { rollAddresses } from "#lib/roll-line.js";
+import { ATTESTATION_VERSION } from "#lib/attestation.js";
+import { refusedDomains } from "#lib/server/domain-mail.js";
 
 export const load: PageServerLoad = ({ locals, params, url }) => {
   const open = service().pollFor(needSession(locals), params.id)?.status === "open";
@@ -34,7 +36,7 @@ export const actions: Actions = {
     const session = needSession(locals);
     const data = await request.formData().catch(() => undefined);
     const text = typeof data?.get("addresses") === "string" ? String(data?.get("addresses")) : "";
-    const result = service().addToRoll(session, params.id, text);
+    const result = service().addToRoll(session, params.id, text, await refusedDomains(rollAddresses(text)));
     if (!result.ok) {
       const asked = askedFor(service(), session, result.error, "add_roll", params.id, rollAddresses(text));
       if (asked) return { requested: asked };
@@ -54,6 +56,7 @@ export const actions: Actions = {
     const targets = service().invitees(session, params.id, which).slice(0, 100);
     // One participant who cannot be written to yet: say why, rather than that there is nobody.
     if (typeof which === "number" && targets.length === 0 && service().roll(session, params.id).some((e) => e.id === which && e.status !== "voted")) return fail(400, { mailError: "reminder_wait" });
+    service().recordAttestation(session, params.id, ATTESTATION_VERSION);
     const space = service().getSpace(poll.spaceId);
     const locale = space?.locale ?? "fr";
     const m = consoleMessages[locale];

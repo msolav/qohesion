@@ -66,7 +66,7 @@ export interface ConsoleMessages {
   };
   readonly roll: {
     readonly title: string; readonly add: string; readonly addHelp: string; readonly addPlaceholder: string; readonly addSubmit: string;
-    readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string;
+    readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string; readonly reasonDomain: string; readonly suggestTitle: string; readonly suggestItem: string;
     readonly address: string; readonly status: string; readonly link: string; readonly late: string; readonly remove: string; readonly empty: string;
     readonly joinTitle: string; readonly joinHelp: string; readonly joinCopy: string; readonly joinCode: string; readonly joinDomains: string; readonly joinNotYet: string;
     readonly fixedRoll: string; readonly linksTitle: string; readonly linksText: string; readonly copyLink: string; readonly copyAll: string; readonly lateNote: string; readonly votedNote: string; readonly hiddenNote: string; readonly day: string;
@@ -396,6 +396,9 @@ const en: ConsoleMessages = {
     rejected: "Not added:",
     reasonInvalid: "not a valid address",
     reasonDisposable: "a disposable address service",
+    reasonDomain: "domain accepts no email",
+    suggestTitle: "Added, but check the domain:",
+    suggestItem: "{address}, maybe {suggestion}",
     address: "Address",
     status: "Status",
     link: "Personal link",
@@ -465,7 +468,7 @@ const en: ConsoleMessages = {
   history: {
     title: "History",
     empty: "Nothing yet.",
-    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
+    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", attested: "Permission to contact confirmed", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
   },
   space: {
     title: "Organization",
@@ -1130,6 +1133,9 @@ const fr: ConsoleMessages = {
     rejected: "Non ajoutées:",
     reasonInvalid: "adresse non valide",
     reasonDisposable: "service d’adresses jetables",
+    reasonDomain: "domaine sans courriel",
+    suggestTitle: "Ajoutées, mais vérifier le domaine:",
+    suggestItem: "{address}, peut-être {suggestion}",
     address: "Adresse",
     status: "Statut",
     link: "Lien personnel",
@@ -1199,7 +1205,7 @@ const fr: ConsoleMessages = {
   history: {
     title: "Historique",
     empty: "Rien pour l’instant.",
-    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
+    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", attested: "Permission de joindre confirmée", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
   },
   space: {
     title: "Organisation",

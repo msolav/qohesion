@@ -1,0 +1,25 @@
+{
+  "name": "@qohesion/verifier",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone verifier: re-checks a published Qohesion election transcript (Merkle root, receipt inclusion, sealed ballots, recount) with no server dependency.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "bin": {
+    "qohesion-verify": "./dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@qohesion/ledger": "file:../ledger",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
