@@ -96,7 +96,7 @@ describe("verification email", () => {
 
   it("states the same content in French", () => {
     const r = renderVerification(verification("fr"));
-    expect(r.subject).toBe("Vérification d’une adresse courriel : Adoption du budget 2027");
+    expect(r.subject).toBe("Vérification d’une adresse courriel: Adoption du budget 2027");
     expect(r.text).toContain("du scrutin « Adoption du budget 2027 », tenu par « Coopérative du Parc »");
     expect(r.text).toContain("sur la liste des votants du scrutin (les adresses autorisées à voter)");
     expect(r.text).toContain("Le lien n’enregistre aucun choix.");

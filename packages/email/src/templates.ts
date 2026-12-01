@@ -150,12 +150,12 @@ export function renderVerification(input: VerificationInput): Rendered {
       { h: "Vérification d’une adresse courriel" },
       { p: `Une vérification de cette adresse a été demandée sur la page d’inscription du scrutin «${NBSP}${poll}${NBSP}», tenu par «${NBSP}${org}${NBSP}».` },
       { p: "Effet : l’ouverture du lien ci-dessous inscrit cette adresse sur la liste des votants du scrutin (les adresses autorisées à voter). L’inscription est nécessaire pour voter. Le lien n’enregistre aucun choix." },
-      { link: { label: `Lien de vérification (valide jusqu’au ${until}, utilisable une seule fois)${NBSP}:`, url: link } },
+      { link: { label: `Lien de vérification (valide jusqu’au ${until}, utilisable une seule fois):`, url: link } },
       { p: "Si aucune vérification n’a été demandée, aucune action n’est nécessaire. L’adresse n’est pas inscrite tant que le lien n’est pas ouvert." },
-      ...(stop ? [{ link: { label: `Pour ne plus recevoir de courriel de vérification à cette adresse${NBSP}:`, url: stop } }] : []),
+      ...(stop ? [{ link: { label: `Pour ne plus recevoir de courriel de vérification à cette adresse:`, url: stop } }] : []),
       { note: "Ce message automatique est envoyé par le service Qohesion au nom de l’organisateur du scrutin. Les réponses ne sont pas lues." },
     ];
-    return assemble("fr", `Vérification d’une adresse courriel${NBSP}: ${poll}`, blocks);
+    return assemble("fr", `Vérification d’une adresse courriel: ${poll}`, blocks);
   }
 
   const blocks: Block[] = [
@@ -198,15 +198,15 @@ export function renderInvitation(input: InvitationInput): Rendered {
 
   if (input.locale === "fr") {
     const blocks: Block[] = [
-      { h: `Scrutin${NBSP}: ${poll}` },
+      { h: `Scrutin: ${poll}` },
       ...(input.reminder ? [{ p: "Rappel: ce scrutin est toujours ouvert et vous n’avez pas encore voté." }] : []),
       { p: `«${NBSP}${org}${NBSP}» vous donne accès à ce scrutin. Le lien ci-dessous est personnel : il sert à voter une seule fois et ne doit pas être transmis.` },
-      { link: { label: `Lien de vote${until ? ` (le scrutin ferme le ${until})` : ""}${NBSP}:`, url: link } },
-      { p: `Bulletin${NBSP}: ${ballot}` },
-      { p: `Résultats${NBSP}: ${results}` },
+      { link: { label: `Lien de vote${until ? ` (le scrutin ferme le ${until})` : ""}:`, url: link } },
+      { p: `Bulletin: ${ballot}` },
+      { p: `Résultats: ${results}` },
       { note: "Ce message automatique est envoyé par le service Qohesion au nom de l’organisateur du scrutin. Les réponses ne sont pas lues. Si ce message ne vous concerne pas, aucune action n’est nécessaire. S’il se trouvait dans le dossier des indésirables, le marquer comme non indésirable pour que les prochains arrivent." },
     ];
-    return assemble("fr", `${input.reminder ? `Rappel${NBSP}: ` : ""}Scrutin${NBSP}: ${poll}`, blocks);
+    return assemble("fr", `${input.reminder ? `Rappel: ` : ""}Scrutin: ${poll}`, blocks);
   }
 
   const blocks: Block[] = [
@@ -301,7 +301,7 @@ export function renderSignIn(input: SignInInput): Rendered {
       { h: "Connexion à Qohesion" },
       { p: "Une connexion à Qohesion a été demandée pour le compte d’administration associé à cette adresse courriel." },
       { p: "Effet : l’ouverture du lien ci-dessous ouvre une session sur l’appareil qui l’ouvre. Toute personne qui possède le lien peut ouvrir la session, tant que le lien n’a pas été utilisé et qu’il n’est pas expiré. Le lien ne doit donc pas être transmis." },
-      { link: { label: `Lien de connexion (valide ${minutes}${NBSP}${minutes === 1 ? "minute" : "minutes"}, utilisable une seule fois)${NBSP}:`, url: link } },
+      { link: { label: `Lien de connexion (valide ${minutes}${NBSP}${minutes === 1 ? "minute" : "minutes"}, utilisable une seule fois):`, url: link } },
       { p: "Si aucune connexion n’a été demandée, aucune action n’est nécessaire. Aucune session n’est ouverte tant que le lien n’est pas ouvert." },
       { note: "Ce message automatique est envoyé par le service Qohesion. Les réponses ne sont pas lues." },
     ];

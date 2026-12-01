@@ -9,7 +9,7 @@
    */
   let { locale, idPrefix = "", go }: { locale: Locale; idPrefix?: string; go?: (page: "how" | "methods", anchor?: string) => void } = $props();
   const g = $derived(guideMessages[locale]);
-  const icons: Readonly<Record<TopicId, string>> = { secret: "shield", named: "users", list: "list", sealed: "lock", "counting-key": "key", receipt: "hash", publication: "globe", approval: "approved" };
+  const icons: Readonly<Record<TopicId, string>> = { secret: "shield", named: "users", list: "list", join: "users", sealed: "lock", "counting-key": "key", receipt: "hash", publication: "globe", approval: "approved" };
 </script>
 
 <article class="guide" aria-labelledby="{idPrefix}guide-title">

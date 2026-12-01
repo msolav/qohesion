@@ -11,8 +11,8 @@ import type { Locale } from "./negotiate";
 import type { EmailMode, NameMode, ReferenceMode } from "../disclosure";
 import type { MethodFamily, MethodId } from "../methods";
 
-export type TopicId = "secret" | "named" | "sealed" | "counting-key" | "receipt" | "publication" | "list" | "approval";
-export const TOPIC_IDS: readonly TopicId[] = ["secret", "named", "list", "sealed", "counting-key", "receipt", "publication", "approval"];
+export type TopicId = "secret" | "named" | "sealed" | "counting-key" | "receipt" | "publication" | "list" | "join" | "approval";
+export const TOPIC_IDS: readonly TopicId[] = ["secret", "named", "list", "join", "sealed", "counting-key", "receipt", "publication", "approval"];
 
 export interface Topic {
   readonly title: string;
@@ -355,6 +355,25 @@ const en: GuideMessages = {
         limits: [
           "In an anonymous poll the list shows answers without names. With few voters, or with several questions where each ballot is a rare combination, someone who knows how a person voted can find that ballot.",
           "Once published, the counting key cannot be withdrawn.",
+        ],
+      },
+      join: {
+        title: "Join page",
+        summary: "People holding the link add their own address to the list.",
+        body: [
+          "A poll can have a join page. Anyone holding its link enters an email address and, when the poll sets one, an access code. Allowed email domains narrow the addresses accepted.",
+          "A personal voting link goes to the address. Opening that link is the only proof that the address belongs to the person. Nothing else is checked.",
+        ],
+        steps: [
+          "A person opens the join page and enters an address and the code.",
+          "The server adds the address to the list, marked as added after opening.",
+          "The server sends a personal voting link to the address. An address already written to today gets no second message.",
+        ],
+        limits: [
+          "The link to the join page and the code can be passed on. Anyone knowing both can add any address, and the owner of that address receives a link not asked for.",
+          "With no code and no domains, anyone holding the link may vote. The builder warns of it.",
+          "Joining is limited per visitor, per address and per poll. A public link can still use up the daily sending budget.",
+          "The list keeps growing, so a poll that closes on turnout or on a threshold cannot have a join page.",
         ],
       },
       approval: {
@@ -752,6 +771,25 @@ const fr: GuideMessages = {
         limits: [
           "Dans un vote anonyme, la liste affiche des réponses sans noms. Avec peu de votants, ou avec plusieurs questions où chaque bulletin est une combinaison rare, une personne qui sait comment quelqu’un a voté peut retrouver ce bulletin.",
           "Une fois publiée, la clé de dépouillement ne peut pas être retirée.",
+        ],
+      },
+      join: {
+        title: "Page d’inscription",
+        summary: "Les personnes qui détiennent le lien ajoutent elles-mêmes leur adresse à la liste.",
+        body: [
+          "Un vote peut avoir une page d’inscription. Quiconque détient le lien saisit une adresse courriel et, si le vote en fixe un, un code d’accès. Des domaines de courriel permis restreignent les adresses acceptées.",
+          "Un lien de vote personnel est envoyé à l’adresse. L’ouverture de ce lien est la seule preuve que l’adresse appartient à la personne. Rien d’autre n’est vérifié.",
+        ],
+        steps: [
+          "Une personne ouvre la page d’inscription et saisit une adresse et le code.",
+          "Le serveur ajoute l’adresse à la liste, marquée comme ajoutée après l’ouverture.",
+          "Le serveur envoie un lien de vote personnel à l’adresse. Une adresse déjà écrite aujourd’hui ne reçoit pas de second message.",
+        ],
+        limits: [
+          "Le lien de la page d’inscription et le code peuvent être transmis. Quiconque connaît les deux peut ajouter n’importe quelle adresse, et le titulaire de cette adresse reçoit un lien qu’il n’a pas demandé.",
+          "Sans code ni domaines, quiconque détient le lien peut voter. Le générateur le signale.",
+          "L’inscription est limitée par visiteur, par adresse et par vote. Un lien public peut tout de même épuiser le budget d’envoi quotidien.",
+          "La liste ne cesse de s’allonger, donc un vote qui se ferme selon la participation ou selon un seuil ne peut pas avoir de page d’inscription.",
         ],
       },
       approval: {

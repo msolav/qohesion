@@ -97,7 +97,7 @@ export function propertiesOf(locale: Locale, p: PropertyInput): Property[] {
   const rollTexts = enrol
     ? [g.props.texts.roll.open, enrol.code !== "" ? g.props.texts.roll.openCode : "", enrol.domains.length > 0 ? fill(g.props.texts.roll.openDomains, { domains: enrol.domains.join(", ") }) : ""]
     : [p.lateRoll ? g.props.texts.roll.late : g.props.texts.roll.fixed];
-  add("roll", "users", p.lateRoll ? "open" : "neutral", [rollBadge], [roll?.code ? fill(g.props.texts.roll.note, { code: roll.code }) : "", ...rollTexts], null);
+  add("roll", "users", p.lateRoll ? "open" : "neutral", [rollBadge], [roll?.code ? fill(g.props.texts.roll.note, { code: roll.code }) : "", ...rollTexts], enrol ? { page: "how", anchor: "join" satisfies TopicId } : null);
 
   const hiddenVoters = !named && !p.showVoted;
   add("ballot", named ? "users" : hiddenVoters ? "mask" : "ballot", named ? "open" : "private", [named ? m.voter.namedValue : m.form.anonymityNames.title[hiddenVoters ? "anonymous" : "voters"]], [named ? fill(g.props.texts.named, { who: m.voter.namedWho[p.audience] }) : hiddenVoters ? g.props.texts.secret : g.props.texts.secretVoters], { page: "how", anchor: named ? "named" : "secret" });
