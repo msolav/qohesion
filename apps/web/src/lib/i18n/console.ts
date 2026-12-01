@@ -52,7 +52,7 @@ export interface ConsoleMessages {
     readonly rulesTitle: string; readonly rulesHelp: string; readonly or: string; readonly collectTitle: string; readonly collectHelp: string; readonly collectName: string; readonly collectReference: string; readonly askNo: string; readonly askOptional: string; readonly askRequired: string; readonly referenceLabelField: string; readonly referenceLabelHelp: string; readonly referenceLabelPlaceholder: string; readonly collectPrivate: string; readonly collectShown: string; readonly turnOffEncryption: string; readonly turnOnEncryption: string; readonly ruleVotes: string; readonly ruleTurnout: string; readonly ruleThresholdNone: string; readonly ruleThresholdMajority: string; readonly ruleThresholdPercent: string; readonly ruleNeedsReadable: string; readonly members: string; readonly percent: string;
     readonly anonymityTitle: string; readonly anonymityNames: Names<"anonymous" | "voters" | "named">; readonly reminderHidden: string;
     readonly changeTitle: string; readonly changeLabel: string; readonly changeHelp: string; readonly changeNeedsSealed: string; readonly timeZone: string;
-    readonly preview: string; readonly locked: string; readonly create: string; readonly smallRoll: string;
+    readonly preview: string; readonly locked: string; readonly create: string; readonly smallRoll: string; readonly smallRollMasked: string;
   };
   readonly poll: {
     readonly overview: string; readonly roll: string; readonly results: string; readonly history: string;
@@ -89,7 +89,7 @@ export interface ConsoleMessages {
   };
   readonly voter: {
     readonly joinTitle: string; readonly joinHelp: string; readonly joinAddress: string; readonly joinCode: string; readonly joinSubmit: string;
-    readonly joinSentTitle: string; readonly joinSentText: string; readonly joinClosedText: string; readonly joinNotYet: string; readonly joinDomains: string;
+    readonly stopTitle: string; readonly stopHelp: string; readonly stopSubmit: string; readonly stopDoneTitle: string; readonly stopDoneText: string; readonly stopTooMany: string; readonly joinSentTitle: string; readonly joinSentText: string; readonly joinClosedText: string; readonly joinNotYet: string; readonly joinDomains: string;
     readonly whoTitle: string; readonly whoHelp: string; readonly whoName: string; readonly whoReference: string; readonly whoOptional: string;
     readonly lede: string; readonly untitled: string; readonly facts: string; readonly closes: string; readonly noClose: string; readonly roll: string; readonly rollValue: string; readonly rollOne: string; readonly rollNote: string; readonly results: string;
     readonly cancelledDetail: string; readonly cancelledDetailNone: string; readonly doneChange: string;
@@ -113,7 +113,7 @@ export interface ConsoleMessages {
   };
   readonly mail: {
     readonly title: string; readonly text: string; readonly notConfigured: string; readonly attest: string; readonly sendNew: string; readonly sendAll: string; readonly sendOne: string;
-    readonly reportOne: string; readonly reminderWait: string; readonly reminderOne: string; readonly reminderIn: string; readonly junk: string; readonly junkNote: string; readonly junkNotice: string; readonly sendReminderOne: string; readonly reminderMany: string;
+    readonly reportOne: string; readonly reminderWait: string; readonly reminderOne: string; readonly reminderIn: string; readonly junk: string; readonly stopped: string; readonly junkNote: string; readonly junkNotice: string; readonly sendReminderOne: string; readonly reminderMany: string;
     readonly report: string; readonly reportFailed: string; readonly sentOn: string; readonly notYet: string; readonly onlyOpen: string; readonly nothingToSend: string;
   };
   readonly gate: { readonly title: string; readonly lede: string; readonly label: string; readonly submit: string; readonly invalid: string };
@@ -341,6 +341,7 @@ const en: ConsoleMessages = {
     locked: "The results settings and the options are fixed once the poll is open.",
     create: "Create the poll",
     smallRoll: "Fewer than 5 addresses are on the roll, so live totals can reveal how a person voted.",
+    smallRollMasked: "Fewer than 20 people are on the roll, so partly hidden names and addresses can still be recognized.",
   },
   poll: {
     overview: "Overview",
@@ -468,7 +469,7 @@ const en: ConsoleMessages = {
   history: {
     title: "History",
     empty: "Nothing yet.",
-    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", attested: "Permission to contact confirmed", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
+    actions: { created: "Poll created", roll_added: "Addresses added to the roll", roll_added_late: "Addresses added after opening", links_sent: "Links sent by email", attested: "Permission to contact confirmed", messages_stopped: "A participant stopped messages", opened: "Poll opened (roll count and code)", closed: "Poll closed", scheduled: "Opening scheduled", unscheduled: "Scheduling cancelled", closed_auto: "Poll closed by a closing rule", cancelled: "Poll cancelled", counted: "Sealed ballots counted" },
   },
   space: {
     title: "Organization",
@@ -503,6 +504,12 @@ const en: ConsoleMessages = {
     joinAddress: "Email address",
     joinCode: "Access code",
     joinSubmit: "Send my link",
+    stopTitle: "Stop messages",
+    stopHelp: "Confirming ends every message from Qohesion to this address, for every poll. The voting link keeps working.",
+    stopSubmit: "Stop messages",
+    stopDoneTitle: "Messages stopped",
+    stopDoneText: "No more messages go to this address.",
+    stopTooMany: "Too many attempts. Try again later.",
     joinSentTitle: "Check the inbox",
     joinSentText: "A personal voting link goes to {address}. The message can take a few minutes.",
     joinClosedText: "Joining is closed.",
@@ -649,6 +656,7 @@ const en: ConsoleMessages = {
     reportOne: "1 email was sent.",
     junk: "May reach junk",
     junkNote: "This provider often files these messages as junk.",
+    stopped: "Messages stopped",
     junkNotice: "Participants who have not voted and are at providers that often file these messages as junk: {n}. Ask them to check their junk folder, or copy their link and send it another way.",
     reminderIn: "Reminder possible in {time}",
     sendReminderOne: "Send a reminder",
@@ -1078,6 +1086,7 @@ const fr: ConsoleMessages = {
     locked: "Les paramètres des résultats et les options sont fixés une fois le scrutin ouvert.",
     create: "Créer le scrutin",
     smallRoll: "La liste compte moins de 5 adresses: des totaux en direct peuvent révéler le vote d’une personne.",
+    smallRollMasked: "La liste compte moins de 20 personnes: des noms et adresses partiellement masqués restent reconnaissables.",
   },
   poll: {
     overview: "Aperçu",
@@ -1205,7 +1214,7 @@ const fr: ConsoleMessages = {
   history: {
     title: "Historique",
     empty: "Rien pour l’instant.",
-    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", attested: "Permission de joindre confirmée", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
+    actions: { created: "Scrutin créé", roll_added: "Adresses ajoutées à la liste", roll_added_late: "Adresses ajoutées après l’ouverture", links_sent: "Liens envoyés par courriel", attested: "Permission de joindre confirmée", messages_stopped: "Un participant a arrêté les messages", opened: "Scrutin ouvert (nombre et code de la liste)", closed: "Scrutin fermé", scheduled: "Ouverture planifiée", unscheduled: "Planification annulée", closed_auto: "Scrutin fermé par une condition de fermeture", cancelled: "Scrutin annulé", counted: "Bulletins chiffrés dépouillés" },
   },
   space: {
     title: "Organisation",
@@ -1240,6 +1249,12 @@ const fr: ConsoleMessages = {
     joinAddress: "Adresse courriel",
     joinCode: "Code d’accès",
     joinSubmit: "Envoyer mon lien",
+    stopTitle: "Arrêter les messages",
+    stopHelp: "La confirmation met fin à tout message de Qohesion à cette adresse, pour tous les scrutins. Le lien de vote reste valide.",
+    stopSubmit: "Arrêter les messages",
+    stopDoneTitle: "Messages arrêtés",
+    stopDoneText: "Plus aucun message n’est envoyé à cette adresse.",
+    stopTooMany: "Trop de tentatives. Réessayer plus tard.",
     joinSentTitle: "Vérifier la boîte de réception",
     joinSentText: "Un lien de vote personnel est envoyé à {address}. Le message peut prendre quelques minutes.",
     joinClosedText: "L’inscription est fermée.",
@@ -1386,6 +1401,7 @@ const fr: ConsoleMessages = {
     reportOne: "1 courriel a été envoyé.",
     junk: "Risque de courrier indésirable",
     junkNote: "Ce fournisseur classe souvent ces messages comme indésirables.",
+    stopped: "Messages arrêtés",
     junkNotice: "Participants qui n’ont pas voté et dont le fournisseur classe souvent ces messages comme indésirables: {n}. Leur demander de vérifier le dossier des indésirables, ou copier leur lien et le leur envoyer autrement.",
     reminderIn: "Rappel possible dans {time}",
     sendReminderOne: "Envoyer un rappel",

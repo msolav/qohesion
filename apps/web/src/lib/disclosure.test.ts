@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from "vitest";
-import { DEFAULT_DISCLOSURE, maskEmail, maskName, readDisclosure, showsNobody, signatoryLabel, type Disclosure } from "./disclosure.js";
+import { DEFAULT_DISCLOSURE, maskedListWarning, maskEmail, maskName, readDisclosure, showsNobody, signatoryLabel, type Disclosure } from "./disclosure.js";
 
 describe("maskName", () => {
   it("keeps the first name and the first letter of the rest", () => {
@@ -73,5 +73,16 @@ describe("readDisclosure", () => {
   it("tells when a list shows nobody", () => {
     expect(showsNobody({ name: "none", email: "none" })).toBe(true);
     expect(showsNobody({ name: "none", email: "masked" })).toBe(false);
+  });
+});
+
+describe("the warning for a partly hidden list over a small roll", () => {
+  it("applies only to something partly hidden, over fewer than 20 people", () => {
+    expect(maskedListWarning({ name: "full", email: "masked" }, 19)).toBe(true);
+    expect(maskedListWarning({ name: "masked", email: "none" }, 3)).toBe(true);
+    expect(maskedListWarning({ name: "full", email: "masked" }, 20)).toBe(false);
+    expect(maskedListWarning({ name: "full", email: "full" }, 3)).toBe(false);
+    expect(maskedListWarning({ name: "none", email: "none" }, 3)).toBe(false);
+    expect(maskedListWarning(null, 3)).toBe(false);
   });
 });

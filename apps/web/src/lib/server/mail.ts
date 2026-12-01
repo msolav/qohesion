@@ -22,6 +22,14 @@ export function getTransport(): EmailTransport | null {
   return transport;
 }
 
+/**
+ * The page where a person stops messages, derived from their personal voting link on the same origin. Only an https
+ * origin gets one: the List-Unsubscribe address of an email has to be https.
+ */
+export function stopLinkOf(link: string): string | undefined {
+  return /^https:\/\/[^/?#\s]+\/v\/[^/?#\s]+$/.test(link) ? link.replace("/v/", "/stop/") : undefined;
+}
+
 export interface SendReport {
   readonly sent: readonly number[];
   readonly failed: number;
@@ -41,7 +49,8 @@ export async function sendInvitations(
   let failed = 0;
   let firstProblem: string | null = null;
   for (const entry of entries) {
-    const message = invitationMessage({ ...common, link: entry.link }, { from: { email: QOHESION_MAIL_FROM, name: "Qohesion" }, to: { email: entry.address } });
+    const stop = stopLinkOf(entry.link);
+    const message = invitationMessage({ ...common, link: entry.link, ...(stop ? { stopUrl: stop } : {}) }, { from: { email: QOHESION_MAIL_FROM, name: "Qohesion" }, to: { email: entry.address } });
     const result = await send(message);
     if (result.ok) sent.push(entry.id);
     else {

@@ -1,0 +1,88 @@
+# @qohesion/verifier
+
+A standalone command-line tool that re-checks the transcript of a Qohesion poll. It needs no server: it reads one JSON file (or fetches one URL), recomputes everything from the entries, and prints PASS or FAIL for each check. Node 22 or later, no runtime dependencies, only `node:crypto`.
+
+It does not import the server's code. The constructions of [ADR 0005](../../docs/adr/0005-verification-formats.md) (Merkle tree of RFC 9162, receipt code, checkpoint) and of the sealed ballot ([ADR 0007](../../docs/adr/0007-test-edition-and-results-visibility.md)) are written again here, and the tests compare them with the ledger package and the sealing code of the web application.
+
+## Usage
+
+```sh
+npm ci
+npm run build
+node dist/cli.js <transcript.json | URL> [--receipt CODE] [--results FILE|URL] [--checkpoint DIGEST] [--strict] [--json]
+# or, after npm link / install:
+qohesion-verify https://vote.example.org/api/ledger/POLL_ID --receipt ABCD-EFGH-JKMN
+```
+
+| Option | Meaning |
+|---|---|
+| `--receipt CODE` | Check that this receipt code is in the ledger, with an inclusion proof to the published root. Case, spaces and look-alike letters do not matter. |
+| `--results SRC` | The published results (the JSON of `/api/results/POLL_ID`), as a file or URL, to compare with the recount. For a ledger URL of the form `https://host/api/ledger/ID`, the results are fetched from `https://host/api/results/ID` (same host, same query) when this is not given. A `results` field inside the transcript is also read. |
+| `--checkpoint V` | A checkpoint digest (hexadecimal) or checkpoint text that you got from somewhere other than the server being checked. |
+| `--strict` | A skipped check counts as a failure. |
+| `--json` | Print the report as JSON. |
+
+Exit code: `0` all checks passed (skipped checks do not fail unless `--strict`), `1` a check failed or the input could not be read, `2` wrong usage.
+
+The only network access is the fetch of the URL you give and, for an application ledger URL, the results address on the same host. A file path makes no network access at all.
+
+## Checks
+
+| Check | What it does |
+|---|---|
+| Transcript format | `formatVersion` is 1 and the fields are present. Other versions are refused. |
+| Published size | `size` equals the number of entries. |
+| Entries | Each entry is a ballot of this poll (`poll` matches), none is repeated. |
+| Receipt codes | Each listed `receipt` is the code of its entry's leaf hash. |
+| Order | Entries are sorted by leaf hash, the published order. |
+| Sequence numbers | When entries carry `seq`, they run from 0 with no gap (a gap would mean a removed ballot). |
+| Merkle root | The root recomputed from the entries equals the published root. |
+| Checkpoint | With `--checkpoint`, the digest of `qohesion-checkpoint-v1 / poll / size / root` equals yours. The checkpoint is always printed. |
+| Receipt | With `--receipt`, the entry is found and its inclusion proof reaches the published root. |
+| Sealed ballots | When the counting key is published, every sealed entry opens (X25519, HKDF-SHA-256, AES-256-GCM). A ballot that was altered, or sealed to another key, fails the authentication tag. |
+| Recount | Ballots are counted per question (and per option). |
+| Totals | The recount equals the published results, option by option. |
+
+A check that cannot run is reported as SKIP with the reason, for example no counting key published, no results given, no receipt given.
+
+## What a PASS proves
+
+- The entries listed are exactly the ones the published root commits to, in that order, and the size is right.
+- Your receipt, if you gave it, is one of those entries.
+- If the key is published: every sealed entry decrypts, so the published key is the key the ballots were sealed to, and none was altered after sealing.
+- The totals shown by the application are what those ballots add up to.
+
+## What a PASS does not prove
+
+- **The same transcript was shown to everyone.** A server can give different lists to different people. A root is only a commitment once somebody else holds a copy: compare the printed checkpoint (poll, size, root) and its digest with those of other voters, officers or an outside timestamp, or pass `--checkpoint`. Without that, a PASS shows internal consistency only.
+- **Every ballot cast is in the list.** A ballot that never reached the ledger leaves no trace. A voter is protected by checking their own receipt (`--receipt`) against a checkpoint they trust.
+- **The ballots come from eligible voters, once each.** The tool does not see the roll or the voter links. The roll code (ADR 0005, section 2) is a separate check.
+- **Voters were not coerced, and the server did not see choices.** In this edition the server encrypts each ballot as it arrives, so it sees the choice at that moment (see the limits in ADR 0007).
+- **Sealed ballots without a published key.** The root, receipts and order are checked, the count is not: the tool prints SKIP.
+- **Polls that let members change their vote.** The ledger does not mark replaced ballots, so a recount of every entry can exceed the published totals. The tool reports that case as a failure of the totals with an explanation; it cannot tell which ballot of a member is the last.
+- **Software.** It checks data, not the code that produced it. Read the tool (it is short) or write your own from ADR 0005.
+
+## Transcript format (version 1)
+
+```json
+{
+  "formatVersion": 1,
+  "poll": "POLL_ID",
+  "root": "<64 hex>",
+  "size": 3,
+  "countingKey": "QC-XXXX-..." ,
+  "entries": [{ "receipt": "ABCD-EFGH-JKMN", "entry": "{\"v\":1,\"poll\":\"POLL_ID\",\"seq\":0,\"sealed\":\"...\"}" }]
+}
+```
+
+`entry` is the exact text that was hashed (leaf hash `SHA-256(0x00 || UTF-8 text)`). `countingKey` is `null` when the poll is not sealed or does not publish it. Layout of the results (`/api/results/POLL_ID`): `questions: [{ "id": "q1", "counts": { "option": n } }]`, or `counts` for the first question.
+
+## Development
+
+```sh
+npm ci
+npm run typecheck
+npm test
+```
+
+The tests build small transcripts with the ledger package and the web application's `seal.ts`, and cover a valid transcript, a tampered entry, a wrong root, a missing receipt and wrong totals.

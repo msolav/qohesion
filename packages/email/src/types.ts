@@ -17,6 +17,8 @@ export interface EmailMessage {
   readonly html?: string;
   /** https address that unsubscribes in one click. Adds the List-Unsubscribe headers. */
   readonly unsubscribeUrl?: string;
+  /** False leaves out the one-click header (RFC 8058) for a page that has to be opened and confirmed. Default: true. */
+  readonly unsubscribeOneClick?: boolean;
   readonly unsubscribeMailto?: string;
   readonly tags?: readonly string[];
   readonly headers?: Readonly<Record<string, string>>;

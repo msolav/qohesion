@@ -331,3 +331,18 @@ describe("receipt email", () => {
     expect(m.tags).toEqual(["receipt"]);
   });
 });
+
+describe("the stop link of an invitation", () => {
+  const base = { locale: "en", organization: "Park Co-op", poll: "Budget", link: "https://qohesion.example/v/abc", closesAt: null, timeZone: "America/Toronto", ballotStatement: "Ballots are not encrypted.", resultsStatement: "Results appear at close." } as const;
+  it("is written in the message and becomes the List-Unsubscribe address, without the one-click header", () => {
+    const m = invitationMessage({ ...base, stopUrl: "https://qohesion.example/stop/abc" }, { from: { email: "noreply@qohesion.example" }, to: { email: "a@example.org" } });
+    expect(m.text).toContain("https://qohesion.example/stop/abc");
+    expect(m.unsubscribeUrl).toBe("https://qohesion.example/stop/abc");
+    expect(buildHeaders(m)["List-Unsubscribe"]).toBe("<https://qohesion.example/stop/abc>");
+    expect(buildHeaders(m)["List-Unsubscribe-Post"]).toBeUndefined();
+  });
+  it("is absent when no address is given", () => {
+    const m = invitationMessage(base, { from: { email: "noreply@qohesion.example" }, to: { email: "a@example.org" } });
+    expect(m.unsubscribeUrl).toBeUndefined();
+  });
+});

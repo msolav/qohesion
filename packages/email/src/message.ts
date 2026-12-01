@@ -44,7 +44,7 @@ export function buildHeaders(m: EmailMessage): Record<string, string> {
   if (m.unsubscribeUrl) targets.push(`<${m.unsubscribeUrl}>`);
   if (m.unsubscribeMailto) targets.push(`<mailto:${m.unsubscribeMailto}>`);
   if (targets.length > 0) headers["List-Unsubscribe"] = targets.join(", ");
-  if (m.unsubscribeUrl) headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+  if (m.unsubscribeUrl && m.unsubscribeOneClick !== false) headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
   return headers;
 }
 

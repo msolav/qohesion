@@ -172,6 +172,25 @@ describe("polls and the roll", () => {
     expect(service.history(owner, poll.id)[0]).toMatchObject({ action: "attested", detail: expect.stringMatching(/ · v1$/) });
   });
 
+  it("stops every message to an address that asks, in every poll, and keeps the link working", () => {
+    const first = must(service.createPoll(owner, input()));
+    must(service.addToRoll(owner, first.id, "a@example.com\nb@example.com"));
+    must(service.openPoll(owner, first.id));
+    const second = must(service.createPoll(owner, input({ title: "Other" })));
+    must(service.addToRoll(owner, second.id, "A@Example.com"));
+    must(service.openPoll(owner, second.id));
+    expect(service.invitees(owner, first.id, "new").map((i) => i.address)).toEqual(["a@example.com", "b@example.com"]);
+    const token = service.invitees(owner, first.id, "new")[0]?.token ?? "";
+    expect(service.stopMessages("not a link")).toEqual({ organization: null });
+    expect(service.stopMessages(token).organization).not.toBeNull();
+    service.stopMessages(token);
+    expect(service.invitees(owner, first.id, "new").map((i) => i.address)).toEqual(["b@example.com"]);
+    expect(service.invitees(owner, second.id, "new")).toEqual([]);
+    expect(service.reserveInvites(first.id, service.roll(owner, first.id).map((e) => e.id))).toHaveLength(1);
+    expect(service.roll(owner, first.id).map((e) => e.stopped)).toEqual([true, false]);
+    expect(service.byToken(token)?.poll.id).toBe(first.id);
+  });
+
   it("will not open without a roll, and freezes the roll code and count when it opens", () => {
     const poll = must(service.createPoll(owner, input()));
     expect(service.openPoll(owner, poll.id)).toEqual({ ok: false, error: "roll_empty" });

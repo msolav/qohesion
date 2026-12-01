@@ -186,6 +186,8 @@ export interface InvitationInput {
   readonly resultsStatement: string;
   /** A reminder for someone who has not voted: the same link, with a line that says so. */
   readonly reminder?: boolean;
+  /** An https page where the person stops further messages. It also becomes the List-Unsubscribe address. */
+  readonly stopUrl?: string;
 }
 
 export function renderInvitation(input: InvitationInput): Rendered {
@@ -195,6 +197,7 @@ export function renderInvitation(input: InvitationInput): Rendered {
   const ballot = cleanLabel(input.ballotStatement, 400);
   const results = cleanLabel(input.resultsStatement, 400);
   const until = input.closesAt === null ? null : formatMoment(input.closesAt, input.timeZone);
+  const stop = input.stopUrl === undefined ? undefined : assertLink("stopUrl", input.stopUrl);
 
   if (input.locale === "fr") {
     const blocks: Block[] = [
@@ -204,6 +207,7 @@ export function renderInvitation(input: InvitationInput): Rendered {
       { link: { label: `Lien de vote${until ? ` (le scrutin ferme le ${until})` : ""}:`, url: link } },
       { p: `Bulletin: ${ballot}` },
       { p: `Résultats: ${results}` },
+      ...(stop ? [{ link: { label: "Pour ne plus recevoir de courriel de Qohesion à cette adresse:", url: stop } }] : []),
       { note: "Ce message automatique est envoyé par le service Qohesion au nom de l’organisateur du scrutin. Les réponses ne sont pas lues. Si ce message ne vous concerne pas, aucune action n’est nécessaire. S’il se trouvait dans le dossier des indésirables, le marquer comme non indésirable pour que les prochains arrivent." },
     ];
     return assemble("fr", `${input.reminder ? `Rappel: ` : ""}Scrutin: ${poll}`, blocks);
@@ -216,6 +220,7 @@ export function renderInvitation(input: InvitationInput): Rendered {
     { link: { label: `Voting link${until ? ` (the poll closes on ${until})` : ""}:`, url: link } },
     { p: `Ballot: ${ballot}` },
     { p: `Results: ${results}` },
+    ...(stop ? [{ link: { label: "To stop receiving email from Qohesion at this address:", url: stop } }] : []),
     { note: "This automated message is sent by the Qohesion service on behalf of the organizer of the poll. Replies are not read. If this message is not for you, no action is needed. If it was in your junk folder, mark it as not junk so that the next ones arrive." },
   ];
   return assemble("en", `${input.reminder ? "Reminder: " : ""}Poll: ${poll}`, blocks);
@@ -224,7 +229,8 @@ export function renderInvitation(input: InvitationInput): Rendered {
 /** An invitation to vote, with the member's personal link, for the voting lane. */
 export function invitationMessage(input: InvitationInput, envelope: MessageEnvelope): EmailMessage {
   const r = renderInvitation(input);
-  return { lane: "voting", ...envelope, subject: r.subject, text: r.text, html: r.html, tags: ["invitation"] };
+  // The page opens in a browser and confirms there. A mail provider's one-click POST carries no Origin header, which the web framework refuses, so the one-click header is left out.
+  return { lane: "voting", ...envelope, subject: r.subject, text: r.text, html: r.html, tags: ["invitation"], ...(input.stopUrl === undefined ? {} : { unsubscribeUrl: input.stopUrl, unsubscribeOneClick: false }) };
 }
 
 // --- Receipt of a ballot ----------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Qohesion contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { sendInvitations, sendReceipt } from "./mail.js";
+import { sendInvitations, sendReceipt, stopLinkOf } from "./mail.js";
 
 const common = {
   locale: "en" as const,
@@ -64,5 +64,23 @@ describe("sending a receipt", () => {
   it("reports a failure and sends nothing when email is not configured", async () => {
     expect((await sendReceipt(input, "a@example.com")).ok).toBe(false);
     expect((await sendReceipt(input, "a@example.com", async () => ({ ok: false, reason: "daily budget used up" }))).reason).toBe("daily budget used up");
+  });
+});
+
+describe("the stop link", () => {
+  it("is derived from the personal link, and only on an https origin", () => {
+    expect(stopLinkOf("https://vote.example.org/v/AAA")).toBe("https://vote.example.org/stop/AAA");
+    expect(stopLinkOf("http://127.0.0.1:3100/v/AAA")).toBeUndefined();
+    expect(stopLinkOf("https://vote.example.org/other/AAA")).toBeUndefined();
+  });
+
+  it("goes into the message of an entry that has an https link", async () => {
+    const seen: { text: string; url: string | undefined }[] = [];
+    await sendInvitations([{ id: 1, address: "a@example.com", link: "https://vote.example.org/v/AAA" }], common, async (m) => {
+      seen.push({ text: m.text, url: m.unsubscribeUrl });
+      return { ok: true };
+    });
+    expect(seen[0]?.url).toBe("https://vote.example.org/stop/AAA");
+    expect(seen[0]?.text).toContain("https://vote.example.org/stop/AAA");
   });
 });

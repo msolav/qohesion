@@ -113,8 +113,9 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
   add("entries", problems.length === 0 ? "pass" : "fail", "Every entry is a well-formed ballot of this poll", problems.length === 0 ? `${parsed.length} entries, none repeated.` : list(problems) + ".");
 
   // 4. Receipt codes listed beside the entries
-  const wrongCodes = rows.flatMap((row, i) => (leafHexes[i] !== undefined && receiptCode(Buffer.from(leafHexes[i] as string, "hex")) !== row.receipt ? [`#${i}`] : []));
-  add("receipts", problems.length === 0 && wrongCodes.length === 0 ? "pass" : "fail", "Each listed receipt code is the code of its entry", wrongCodes.length === 0 ? "All codes match their entries." : `Code does not match entry ${list(wrongCodes)}.`);
+  const aligned = parsed.length === rows.length;
+  const wrongCodes = aligned ? rows.flatMap((row, i) => (receiptCode(parsed[i]?.leaf ?? Buffer.alloc(32)) !== row.receipt ? [`#${i}`] : [])) : [];
+  add("receipts", aligned && wrongCodes.length === 0 ? "pass" : "fail", "Each listed receipt code is the code of its entry", !aligned ? "Not checked: entries are not usable." : wrongCodes.length === 0 ? "All codes match their entries." : `Code does not match entry ${list(wrongCodes)}.`);
 
   // 5. Order: the published order is by leaf hash, so that it does not show the order of casting
   const sorted = leafHexes.every((h, i) => i === 0 || (leafHexes[i - 1] as string) < h);

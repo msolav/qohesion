@@ -246,6 +246,8 @@ export interface RollEntry {
   /** The day of the first link, and how many times a link was sent (the first one included). */
   readonly firstInvitedOn: string | null;
   readonly invites: number;
+  /** The person asked to receive no more messages from this service. Their personal link still works. */
+  readonly stopped: boolean;
 }
 
 export interface OptionInput {
@@ -358,6 +360,7 @@ CREATE TABLE IF NOT EXISTS roll (
   voted_on TEXT, invited_on TEXT, invited_at TEXT, UNIQUE (poll_id, fingerprint));
 -- A ballot holds no reference to a voter, and the roll holds no reference to a ballot. Only the day of a vote is kept on the roll.
 CREATE TABLE IF NOT EXISTS ballots (poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE, seq INTEGER NOT NULL, choice TEXT NOT NULL, entry TEXT NOT NULL, voter_tag TEXT, superseded INTEGER NOT NULL DEFAULT 0, roll_id INTEGER, PRIMARY KEY (poll_id, seq));
+CREATE TABLE IF NOT EXISTS suppressed (fingerprint TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, poll_id TEXT NOT NULL REFERENCES polls(id) ON DELETE CASCADE, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL);
 `;
 
@@ -1326,7 +1329,30 @@ export class Service {
       invitedAt: r["invited_at"] === null || r["invited_at"] === undefined ? null : String(r["invited_at"]),
       firstInvitedOn: r["first_invited_on"] === null || r["first_invited_on"] === undefined ? null : String(r["first_invited_on"]),
       invites: Number(r["invite_count"] ?? 0),
+      stopped: this.#stopped(String(r["fingerprint"])),
     }));
+  }
+
+  /** Whether the address behind this fingerprint asked to receive no more messages. The list is shared by every poll and organization. */
+  #stopped(fingerprint: string): boolean {
+    return this.#one("SELECT 1 AS x FROM suppressed WHERE fingerprint = ?", fingerprint) !== undefined;
+  }
+
+  /**
+   * The person behind a personal link asks for no more messages. The address goes on a list that every poll and every
+   * organization of the service reads before sending. Nothing else changes: the link still lets the person vote. Asking
+   * again changes nothing. A link that is not known gets the same answer as one that is, so the page tells nothing about who is on a roll.
+   */
+  stopMessages(token: string): { organization: string | null } {
+    const row = this.#one("SELECT poll_id, fingerprint FROM roll WHERE token_hash = ?", sha256hex(normalizeToken(token)));
+    if (!row) return { organization: null };
+    const poll = this.getPoll(String(row["poll_id"]));
+    const fingerprint = String(row["fingerprint"]);
+    if (!this.#stopped(fingerprint)) {
+      this.#run("INSERT OR IGNORE INTO suppressed (fingerprint, at) VALUES (?, ?)", fingerprint, this.#iso());
+      if (poll) this.#log(poll.id, "participant", "messages_stopped", "1");
+    }
+    return { organization: poll?.organization ?? null };
   }
 
   /** Personal links for the roll. Test edition: the administrator copies them, since nothing is sent by email. */
@@ -1350,6 +1376,7 @@ export class Service {
     const now = this.#now();
     return this.#all("SELECT id, address, fingerprint, status, invited_at FROM roll WHERE poll_id = ? ORDER BY id", pollId)
       .filter((r) => !poll.showVoted || String(r["status"]) !== "voted")
+      .filter((r) => !this.#stopped(String(r["fingerprint"])))
       .filter((r) => {
         const last = r["invited_at"] === null ? null : String(r["invited_at"]);
         if (!mayWrite(last, now)) return false;
@@ -1384,8 +1411,8 @@ export class Service {
       const at = this.#iso();
       const holds: InviteHold[] = [];
       for (const id of ids) {
-        const r = this.#one("SELECT status, invited_on, invited_at, invite_count, first_invited_on FROM roll WHERE id = ? AND poll_id = ?", id, pollId);
-        if (!r || String(r["status"]) === "voted") continue;
+        const r = this.#one("SELECT status, fingerprint, invited_on, invited_at, invite_count, first_invited_on FROM roll WHERE id = ? AND poll_id = ?", id, pollId);
+        if (!r || String(r["status"]) === "voted" || this.#stopped(String(r["fingerprint"]))) continue;
         const last = r["invited_at"] === null ? null : String(r["invited_at"]);
         if (!mayWrite(last, now)) continue;
         holds.push({ id, invitedOn: r["invited_on"] === null ? null : String(r["invited_on"]), invitedAt: last, count: Number(r["invite_count"] ?? 0), firstInvitedOn: r["first_invited_on"] === null || r["first_invited_on"] === undefined ? null : String(r["first_invited_on"]) });
@@ -1430,7 +1457,7 @@ export class Service {
       const last = this.#one("SELECT last_auto_reminder_on AS d FROM polls WHERE id = ?", poll.id)?.["d"];
       if (!reminderDue({ mode: poll.autoReminder, now, timeZone: tz, closesAt: poll.closesAt, lastOn: last === null || last === undefined ? null : String(last) })) continue;
       const targets = this.#all("SELECT id, fingerprint, address, invited_at FROM roll WHERE poll_id = ? AND status != 'voted' AND invited_at IS NOT NULL ORDER BY id", poll.id)
-        .filter((e) => mayWrite(String(e["invited_at"]), now))
+        .filter((e) => mayWrite(String(e["invited_at"]), now) && !this.#stopped(String(e["fingerprint"])))
         .map((e) => ({ id: Number(e["id"]), address: String(e["address"]), token: this.#token(poll.id, String(e["fingerprint"])) }));
       due.push({ pollId: poll.id, spaceId: poll.spaceId, targets });
     }

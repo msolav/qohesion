@@ -6,6 +6,7 @@
   import RollStrip from "#lib/components/RollStrip.svelte";
   import { consoleMessages, errorText, fill, rulesSentence } from "#lib/i18n/console.js";
   import { optionLabel } from "#lib/option-labels.js";
+  import { maskedListWarning } from "#lib/disclosure.js";
   import { liveResultsWarning } from "#lib/results-rules.js";
   import { formatMoment } from "#lib/zoned.js";
   import type { PageProps } from "./$types";
@@ -15,6 +16,7 @@
   const poll = $derived(data.poll);
   const at = (iso: string) => formatMoment(iso, data.locale, data.timeZone);
   const warn = $derived(liveResultsWarning(poll.timing, data.rollSize));
+  const warnMasked = $derived(poll.anonymity === "named" && maskedListWarning(poll.disclosure, data.rollSize));
 </script>
 
 {#if form && "shares" in form && form.shares && form.shares.length > 0}
@@ -57,6 +59,7 @@
   {poll.status === "draft" ? m.poll.draftNote : poll.status === "cancelled" ? m.poll.cancelledNote : poll.status === "scheduled" ? fill(m.poll.scheduledNote, { date: poll.opensAt ? at(poll.opensAt) : "" }) : poll.status === "open" ? m.poll.openNote2 : m.poll.closedNote}
 </p>{/if}
 {#if warn}<p class="cx-notice warn" role="note">{m.form.smallRoll}</p>{/if}
+{#if warnMasked}<p class="cx-notice warn" role="note">{m.form.smallRollMasked}</p>{/if}
 
 <section class="cx-section first" aria-labelledby="facts-h">
   <h2 id="facts-h">{m.poll.facts}</h2>

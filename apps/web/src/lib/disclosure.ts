@@ -45,6 +45,15 @@ export function readCollect(value: unknown): Collect {
 }
 export const asksAnything = (c: Collect): boolean => c.name !== "no" || c.reference !== "no";
 
+/** Below this many people on the roll, a partly hidden name or address is still recognizable by the others of the roll. */
+export const MASKED_ROLL = 20;
+
+/** Whether the list of signatories shows something only partly hidden over a roll too small to hide anyone. */
+export function maskedListWarning(disclosure: Disclosure | null, rollSize: number): boolean {
+  if (!disclosure || rollSize >= MASKED_ROLL) return false;
+  return disclosure.name === "masked" || disclosure.email === "masked" || disclosure.reference === "masked";
+}
+
 export const isNameMode = (value: unknown): value is NameMode => typeof value === "string" && (NAME_MODES as readonly string[]).includes(value);
 export const isEmailMode = (value: unknown): value is EmailMode => typeof value === "string" && (EMAIL_MODES as readonly string[]).includes(value);
 export const isReferenceMode = (value: unknown): value is ReferenceMode => typeof value === "string" && (REFERENCE_MODES as readonly string[]).includes(value);
