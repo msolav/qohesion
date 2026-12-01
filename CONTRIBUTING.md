@@ -10,4 +10,6 @@ Thank you for helping. Merci de votre aide.
 
 You keep the copyright on your work and license it under the licences in [LICENSING.md](LICENSING.md). To certify that you have the right to do so, sign your commits with `git commit -s` (this adds a `Signed-off-by` line, the [Developer Certificate of Origin](https://developercertificate.org)).
 
-Be kind. Assume good faith. Governance is hard enough.
+Be kind. Assume good faith. Behaviour in the community follows the [Code of Conduct](CODE_OF_CONDUCT.md), and [GOVERNANCE.md](GOVERNANCE.md) says who decides and how decisions are recorded.
+
+Pull requests carry a checklist (tests, changelog, sign-off, text style, REUSE). Every commit needs a sign-off: a check runs on pull requests ([ADR 0012](docs/adr/0012-contribution-policy-dco.md)). To fix a missing one, run `git commit --amend -s --no-edit` for the last commit, or `git rebase --signoff <base>` for several.

@@ -9,6 +9,13 @@ services:
     environment:
       QOHESION_EDITION: test
       QOHESION_DATA_DIR: /data
+      # Optional, read from the environment or from a .env file next to this one. Empty values mean "not set".
+      # Brevo API key: lets administrators email personal voting links (docs/operations.md). Without it, links are copied by hand.
+      QOHESION_BREVO_API_KEY: ${QOHESION_BREVO_API_KEY:-}
+      # Sender address. It must belong to a domain authenticated at the provider. Empty: noreply@qohesion.app.
+      QOHESION_MAIL_FROM: ${QOHESION_MAIL_FROM:-}
+      # Password in front of the whole test edition. Empty: none.
+      QOHESION_GATE_PASSWORD: ${QOHESION_GATE_PASSWORD:-}
     volumes:
       - test-edition-data:/data
 

@@ -16,7 +16,7 @@ export const load: PageServerLoad = ({ locals }) => {
   const session = needSession(locals);
   if (!session.owner) redirect(303, "/console/polls");
   const space = service().getSpace(session.spaceId);
-  return { policy: service().approvalPolicy(session.spaceId), administrators: service().administratorCount(session.spaceId), space, nameLocked: service().nameLocked(session.spaceId), keys: service().listKeys(session), currentKey: session.keyId, timeZones: TIME_ZONES };
+  return { officer: service().privacyOfficer(session.spaceId), policy: service().approvalPolicy(session.spaceId), administrators: service().administratorCount(session.spaceId), space, nameLocked: service().nameLocked(session.spaceId), keys: service().listKeys(session), currentKey: session.keyId, timeZones: TIME_ZONES };
 };
 
 export const actions: Actions = {
@@ -29,6 +29,13 @@ export const actions: Actions = {
     const result = service().updateSpace(session, { name: text(data, "name"), locale: isLocale(locale) ? locale : (space?.locale ?? "fr"), theme: isTheme(theme) ? theme : (space?.theme ?? DEFAULT_THEME), timeZone: isTimeZone(text(data, "timeZone")) ? text(data, "timeZone") : (space?.timeZone ?? DEFAULT_TIME_ZONE) });
     if (!result.ok) return fail(400, { form: "save" as const, error: result.error });
     return { saved: true as const, requested: result.value.request !== null };
+  },
+  privacy: async ({ request, locals }) => {
+    const session = needSession(locals);
+    const data = await request.formData().catch(() => undefined);
+    const result = service().setPrivacyOfficer(session, { name: text(data, "privacy_name"), email: text(data, "privacy_email") });
+    if (!result.ok) return fail(400, { form: "privacy" as const, error: result.error });
+    return { privacySaved: true as const };
   },
   policy: async ({ request, locals }) => {
     const session = needSession(locals);

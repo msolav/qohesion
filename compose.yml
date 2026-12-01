@@ -1,8 +1,14 @@
-# Qohesion, web application only. The database and the HTTPS proxy are added when the application uses them.
+# Qohesion: the web application, and optionally Caddy for automatic HTTPS.
 #
+# Local or behind a proxy of your own (nothing else changes):
 #   ORIGIN=https://vote.example.org docker compose up -d
 #
+# With Caddy, which gets and renews the certificate of the domain by itself (docs/install.md, "Fresh server"):
+#   QOHESION_DOMAIN=vote.example.org ORIGIN=https://vote.example.org docker compose --profile https up -d
+#
 # ORIGIN is the public address of the installation. Form submissions are refused without it.
+# QOHESION_DOMAIN is the domain name alone, with no https:// and no path. It is read by the Caddy service only.
+# Both can go in a file named .env next to this one (the file is ignored by Git).
 services:
   web:
     image: qohesion:${QOHESION_VERSION:-0.1.0}
@@ -21,3 +27,32 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+  # HTTPS in front of the application. Off unless the "https" profile is started, so the setup above is unchanged.
+  # Needs: DNS of QOHESION_DOMAIN pointing at this server, and ports 80 and 443 open (80 is used to get the certificate).
+  caddy:
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    environment:
+      # "localhost" (a certificate made by Caddy itself, not trusted by browsers) when the domain is not set.
+      QOHESION_DOMAIN: ${QOHESION_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates and the account key at the certificate authority. Keep this volume: losing it means asking for new certificates.
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  caddy-data:
+  caddy-config:

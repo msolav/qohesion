@@ -354,7 +354,7 @@ export interface HistoryItem {
 }
 
 const SCHEMA = `
-CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, locale TEXT NOT NULL, theme TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'America/Toronto', approval_rule TEXT NOT NULL DEFAULT 'none', approval_abstention TEXT NOT NULL DEFAULT 'neutral', approval_delay_hours INTEGER NOT NULL DEFAULT 168, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, locale TEXT NOT NULL, theme TEXT NOT NULL, time_zone TEXT NOT NULL DEFAULT 'America/Toronto', approval_rule TEXT NOT NULL DEFAULT 'none', approval_abstention TEXT NOT NULL DEFAULT 'neutral', approval_delay_hours INTEGER NOT NULL DEFAULT 168, privacy_name TEXT NOT NULL DEFAULT '', privacy_email TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS keys (
   id TEXT PRIMARY KEY, space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE, label TEXT NOT NULL,
   hash TEXT NOT NULL UNIQUE, owner INTEGER NOT NULL, administrator INTEGER NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT);
@@ -435,6 +435,8 @@ export class Service {
     addIfMissing("spaces", names("spaces"), "approval_rule", "TEXT NOT NULL DEFAULT 'none'");
     addIfMissing("spaces", names("spaces"), "approval_abstention", "TEXT NOT NULL DEFAULT 'neutral'");
     addIfMissing("spaces", names("spaces"), "approval_delay_hours", "INTEGER NOT NULL DEFAULT 168");
+    addIfMissing("spaces", names("spaces"), "privacy_name", "TEXT NOT NULL DEFAULT ''");
+    addIfMissing("spaces", names("spaces"), "privacy_email", "TEXT NOT NULL DEFAULT ''");
     // A poll published before the name was kept keeps the name the organization has now.
     this.#db.exec("UPDATE polls SET org_name = (SELECT name FROM spaces WHERE spaces.id = polls.space_id) WHERE org_name IS NULL AND status != 'draft'");
     addIfMissing("polls", columns, "questions", "TEXT");
@@ -547,9 +549,49 @@ export class Service {
     return Number(this.#one("SELECT COUNT(*) AS n FROM spaces")?.["n"] ?? 0) > 0;
   }
 
+  /** The organization of this installation, for the pages that anyone may read. Null before the setup. */
+  publicSpace(): Space | null {
+    const r = this.#one("SELECT id FROM spaces ORDER BY created_at LIMIT 1");
+    return r ? this.getSpace(String(r["id"])) : null;
+  }
+
   getSpace(spaceId: string): Space | null {
     const r = this.#one("SELECT * FROM spaces WHERE id = ?", spaceId);
     return r ? { id: String(r["id"]), name: String(r["name"]), locale: r["locale"] === "en" ? "en" : "fr", theme: isTheme(r["theme"]) ? r["theme"] : DEFAULT_THEME, timeZone: isTimeZone(r["time_zone"]) ? r["time_zone"] : DEFAULT_TIME_ZONE } : null;
+  }
+
+  /** The person who answers questions about personal data, as the organization published it. Empty strings when none is set. */
+  privacyOfficer(spaceId: string): { name: string; email: string } {
+    const r = this.#one("SELECT privacy_name, privacy_email FROM spaces WHERE id = ?", spaceId);
+    return { name: String(r?.["privacy_name"] ?? ""), email: String(r?.["privacy_email"] ?? "") };
+  }
+
+  /** The privacy contact is public (the /privacy page names it), so it changes with the owner's key and is written to the record. */
+  setPrivacyOfficer(session: Session, input: { name: string; email: string }): Result<{ name: string; email: string }> {
+    if (!session.owner) return problem("forbidden");
+    const name = input.name.trim();
+    const email = input.email.trim();
+    if (name.length > 80) return problem("name_too_long");
+    if (email !== "" && (parseAddress(email) === null || email.length > 120)) return problem("privacy_email_invalid");
+    // A name without a way to reach the person, or the reverse, is no contact.
+    if ((name === "") !== (email === "")) return problem("privacy_incomplete");
+    this.#run("UPDATE spaces SET privacy_name = ?, privacy_email = ? WHERE id = ?", name, email, session.spaceId);
+    this.#governance.append(session.spaceId, "privacy_officer_set", session.label, { name, email });
+    return ok({ name, email });
+  }
+
+  /** What an installation still lacks to be ready to run polls, for the checklist the console shows. */
+  setupChecklist(spaceId: string, mailReady: boolean): { mail: boolean; privacyContact: boolean; administrators: boolean; approvalRule: boolean; confirmed: boolean } {
+    const officer = this.privacyOfficer(spaceId);
+    const status = this.setupStatus(spaceId);
+    const admins = this.administratorCount(spaceId);
+    return {
+      mail: mailReady,
+      privacyContact: officer.email !== "",
+      administrators: admins >= 2,
+      approvalRule: this.approvalPolicy(spaceId).rule !== "none",
+      confirmed: admins >= 2 && (status?.administrators.every((a) => a.confirmed) ?? false),
+    };
   }
 
   updateSpace(session: Session, input: { name: string; locale: Locale; theme: ThemeName; timeZone: string }): Result<SpaceUpdate> {

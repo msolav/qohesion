@@ -22,6 +22,11 @@ jobs:
           cache: npm
           cache-dependency-path: packages/engine/package-lock.json
       - run: npm ci
+      # Non-blocking for now (issue #2): the step reports advisories of high or critical severity in production
+      # dependencies and does not fail the job. Remove continue-on-error once the findings are triaged.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
 
@@ -38,6 +43,11 @@ jobs:
           cache: npm
           cache-dependency-path: packages/email/package-lock.json
       - run: npm ci
+      # Non-blocking for now (issue #2): the step reports advisories of high or critical severity in production
+      # dependencies and does not fail the job. Remove continue-on-error once the findings are triaged.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
 
@@ -54,6 +64,11 @@ jobs:
           cache: npm
           cache-dependency-path: packages/roll/package-lock.json
       - run: npm ci
+      # Non-blocking for now (issue #2): the step reports advisories of high or critical severity in production
+      # dependencies and does not fail the job. Remove continue-on-error once the findings are triaged.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
 
@@ -70,6 +85,11 @@ jobs:
           cache: npm
           cache-dependency-path: packages/ledger/package-lock.json
       - run: npm ci
+      # Non-blocking for now (issue #2): the step reports advisories of high or critical severity in production
+      # dependencies and does not fail the job. Remove continue-on-error once the findings are triaged.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
 
@@ -86,6 +106,11 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      # Non-blocking for now (issue #2): the step reports advisories of high or critical severity in production
+      # dependencies and does not fail the job. Remove continue-on-error once the findings are triaged.
+      - name: Audit production dependencies
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -136,3 +161,20 @@ jobs:
         run: node scripts/check-version.mjs
       - name: Licences are declared for every file (REUSE)
         uses: fsfe/reuse-action@v5
+
+  dco:
+    # Pull requests only. Not enforced on pushes to main (docs/adr/0012-contribution-policy-dco.md).
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Every commit of the pull request is signed off (merge commits are skipped)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-dco.mjs "$BASE_SHA" "$HEAD_SHA"

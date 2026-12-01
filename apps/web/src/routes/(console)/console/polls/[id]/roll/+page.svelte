@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { csvToRollText } from "#lib/csv-roll.js";
   import ApprovalCard from "#lib/components/ApprovalCard.svelte";
   import { mayReachJunk } from "#lib/junk-domains.js";
   import { enhance } from "$app/forms";
@@ -29,6 +30,16 @@
     if (report) addresses = "";
   });
   const reasons = $derived({ invalid: m.roll.reasonInvalid, disposable: m.roll.reasonDisposable, domain: m.roll.reasonDomain });
+  /** A CSV or text file is read in the browser and added to the box. Nothing is sent until the form is. */
+  async function readFile(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const read = file.name.toLowerCase().endsWith(".csv") ? csvToRollText(text) : text;
+    addresses = [addresses.trim(), read.trim()].filter((t) => t !== "").join("\n");
+    input.value = "";
+  }
 </script>
 
 {#if form && "requested" in form && form.requested}<p class="cx-notice gap" role="status">{m.approval.requested} <a href="/console/approvals">{m.approval.requestedSee}</a></p>{/if}
@@ -58,6 +69,10 @@
         <label class="sr-only" for="addresses">{m.roll.add}</label>
         <textarea id="addresses" name="addresses" rows="5" placeholder={m.roll.addPlaceholder} spellcheck="false" autocapitalize="none" aria-describedby="addresses-help{failed ? ' addresses-error' : ''}" bind:value={addresses}></textarea>
         <p class="cx-help" id="addresses-help">{m.roll.addHelp}</p>
+        <div class="cx-file">
+          <label for="csv-file">{m.roll.fromFile}</label>
+          <input id="csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" onchange={readFile} />
+        </div>
         {#if failed}<p class="cx-error" id="addresses-error" role="alert">{errorText(m, failed.error)}</p>{/if}
       </div>
       <div class="cx-actions"><button class="cx-btn" type="submit">{m.roll.addSubmit}</button></div>

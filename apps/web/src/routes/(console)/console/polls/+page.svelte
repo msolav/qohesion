@@ -17,6 +17,20 @@
   <a class="cx-btn" href="/console/polls/new">{m.polls.create}</a>
 </div>
 
+{#if data.checklist && Object.values(data.checklist).some((done) => !done)}
+  <section class="cx-notice gap" aria-labelledby="check-h">
+    <div>
+      <p id="check-h"><b>{m.checklist.title}</b></p>
+      <ul class="cx-checks">
+        {#each [["mail", m.checklist.mail], ["privacyContact", m.checklist.privacyContact], ["administrators", m.checklist.administrators], ["approvalRule", m.checklist.approvalRule], ["confirmed", m.checklist.confirmed]] as const as [key, label] (key)}
+          <li class:done={data.checklist[key]}><span class="mark" aria-hidden="true">{#if data.checklist[key]}<UiIcon name="check" size={14} />{/if}</span> {label}<span class="sr-only"> ({data.checklist[key] ? m.checklist.done : m.checklist.todo})</span></li>
+        {/each}
+      </ul>
+      <p><a href="/console/space">{m.checklist.fix}</a></p>
+    </div>
+  </section>
+{/if}
+
 {#if data.polls.length === 0}
   <div class="cx-empty">
     <svg class="ballot-box" viewBox="0 0 120 96" width="120" height="96" aria-hidden="true" focusable="false">

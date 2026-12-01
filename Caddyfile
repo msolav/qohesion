@@ -1,0 +1,7 @@
+# Caddy configuration for compose.yml (profile "https").
+# Caddy gets and renews a certificate for the domain by itself and sends requests on to the application.
+# The domain comes from the QOHESION_DOMAIN environment variable of the caddy service.
+{$QOHESION_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:3000
+}

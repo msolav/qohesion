@@ -29,6 +29,13 @@ export interface ConsoleMessages {
     readonly keyTitle: string; readonly keyText: string; readonly keyLabel: string; readonly keyWarning: string; readonly keyContinue: string; readonly download: string;
   };
   readonly signin: { readonly title: string; readonly lede: string; readonly key: string; readonly hint: string; readonly submit: string; readonly invalid: string; readonly tooMany: string };
+  readonly checklist: {
+    readonly title: string; readonly mail: string; readonly privacyContact: string; readonly administrators: string; readonly approvalRule: string; readonly confirmed: string; readonly fix: string; readonly done: string; readonly todo: string;
+  };
+  readonly privacy: {
+    readonly title: string; readonly lede: string; readonly contactTitle: string; readonly contact: string; readonly noContact: string;
+    readonly keptTitle: string; readonly kept: readonly string[]; readonly mailTitle: string; readonly mail: string; readonly retentionTitle: string; readonly retention: string; readonly rightsTitle: string; readonly rights: string;
+  };
   readonly polls: {
     readonly title: string; readonly empty: string; readonly emptyText: string; readonly create: string; readonly roll: string; readonly ballots: string; readonly opened: string; readonly closes: string; readonly noPolls: string;
   };
@@ -66,7 +73,7 @@ export interface ConsoleMessages {
   };
   readonly roll: {
     readonly title: string; readonly add: string; readonly addHelp: string; readonly addPlaceholder: string; readonly addSubmit: string;
-    readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string; readonly reasonDomain: string; readonly suggestTitle: string; readonly suggestItem: string;
+    readonly fromFile: string; readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string; readonly reasonDomain: string; readonly suggestTitle: string; readonly suggestItem: string;
     readonly address: string; readonly status: string; readonly link: string; readonly late: string; readonly remove: string; readonly empty: string;
     readonly joinTitle: string; readonly joinHelp: string; readonly joinCopy: string; readonly joinCode: string; readonly joinDomains: string; readonly joinNotYet: string;
     readonly fixedRoll: string; readonly linksTitle: string; readonly linksText: string; readonly copyLink: string; readonly copyAll: string; readonly lateNote: string; readonly votedNote: string; readonly hiddenNote: string; readonly day: string;
@@ -84,6 +91,7 @@ export interface ConsoleMessages {
   readonly space: {
     readonly title: string; readonly settings: string; readonly name: string; readonly language: string; readonly template: string; readonly save: string; readonly saved: string;
     readonly timeZone: string; readonly nameLocked: string;
+    readonly privacyTitle: string; readonly privacyHelp: string; readonly privacyName: string; readonly privacyEmail: string; readonly privacySave: string; readonly privacySaved: string; readonly privacyPage: string;
     readonly keys: string; readonly keysText: string; readonly keyLabel: string; readonly keyRoles: string; readonly addKey: string; readonly createKey: string; readonly revoke: string; readonly revoked: string; readonly confirmRevoke: string; readonly you: string;
     readonly newKeyTitle: string; readonly newKeyText: string; readonly danger: string; readonly dangerText: string; readonly confirmName: string; readonly deleteSpace: string;
   };
@@ -182,6 +190,37 @@ const en: ConsoleMessages = {
     submit: "Sign in",
     invalid: "This key is not valid or has been revoked. Check it and try again.",
     tooMany: "Too many attempts. Wait a few minutes and try again.",
+  },
+  checklist: {
+    title: "Before the first poll",
+    mail: "Email sending is set up",
+    privacyContact: "A privacy contact is named",
+    administrators: "Two administrators or more",
+    approvalRule: "An approval rule is set",
+    confirmed: "Every administrator confirmed the setup",
+    fix: "Open Organization",
+    done: "done",
+    todo: "to do",
+  },
+  privacy: {
+    title: "Privacy",
+    lede: "What the organization and this service keep about participants.",
+    contactTitle: "Contact",
+    contact: "Privacy contact: {name}, {email}.",
+    noContact: "No privacy contact is named yet.",
+    keptTitle: "Kept about a participant",
+    kept: [
+      "The email address, to send a personal voting link.",
+      "A name and a reference, only when a poll asks for them.",
+      "The day of voting, unless the poll hides who has voted.",
+      "In a named poll, the answer beside the address. In a secret poll, the answer has no link to the person.",
+    ],
+    mailTitle: "Messages",
+    mail: "Email goes through an email provider chosen by the operator. Each invitation has a link to stop further messages.",
+    retentionTitle: "Keeping",
+    retention: "Data stays until an administrator deletes the poll or the organization. No automatic deletion exists yet.",
+    rightsTitle: "Access and correction",
+    rights: "A request to see or correct data goes to the privacy contact.",
   },
   polls: {
     title: "Polls",
@@ -404,6 +443,7 @@ const en: ConsoleMessages = {
     added: "{n} added.",
     duplicates: "{n} already on the roll.",
     rejected: "Not added:",
+    fromFile: "Or add a CSV or text file (the address is the cell with an @, other cells are the name)",
     reasonInvalid: "not a valid address",
     reasonDisposable: "a disposable address service",
     reasonDomain: "domain accepts no email",
@@ -486,6 +526,13 @@ const en: ConsoleMessages = {
     title: "Organization",
     settings: "Settings",
     name: "Name",
+    privacyTitle: "Privacy contact",
+    privacyHelp: "Named on the public Privacy page. Questions about personal data go to this person.",
+    privacyName: "Name",
+    privacyEmail: "Email address",
+    privacySave: "Save contact",
+    privacySaved: "Contact saved.",
+    privacyPage: "Privacy page",
     nameLocked: "The name is fixed while a poll is scheduled or open, because participants were told it. Each poll keeps the name it was published under.",
     language: "Language of the interface",
     template: "Default ballot template",
@@ -695,7 +742,7 @@ const en: ConsoleMessages = {
     what: "What",
     who: "By",
     link: "Record of changes",
-    kinds: { space_created: "Organization set up", space_updated: "Details changed", policy_changed: "Approval rule changed", key_created: "Key created", key_revoked: "Key revoked", setup_confirmed: "Details confirmed", poll_published: "Poll published", request_created: "Approval asked", request_answered: "Answer given", request_approved: "Request approved", request_rejected: "Request rejected", request_lapsed: "Request lapsed", request_used: "Approval used", request_blocked: "Approval could not be applied" },
+    kinds: { privacy_officer_set: "Privacy contact changed", space_created: "Organization set up", space_updated: "Details changed", policy_changed: "Approval rule changed", key_created: "Key created", key_revoked: "Key revoked", setup_confirmed: "Details confirmed", poll_published: "Poll published", request_created: "Approval asked", request_answered: "Answer given", request_approved: "Request approved", request_rejected: "Request rejected", request_lapsed: "Request lapsed", request_used: "Approval used", request_blocked: "Approval could not be applied" },
   },
   approval: {
     title: "Approvals",
@@ -887,6 +934,8 @@ const en: ConsoleMessages = {
     hide_count_needs_anonymous: "Hiding the number of ballots needs results at the close and a roll that does not show who has voted.",
     already_released: "The results were already released.",
     not_counted: "Count the ballots first.",
+    privacy_email_invalid: "Enter a valid email address.",
+    privacy_incomplete: "Give both a name and an email address, or neither.",
     cancel_locked: "This poll can no longer be cancelled: voting has begun and the poll was set to run to its end.",
     not_open: "This poll is not open yet.",
     already_voted: "A ballot was already submitted with this link.",
@@ -943,6 +992,37 @@ const fr: ConsoleMessages = {
     submit: "Se connecter",
     invalid: "Cette clé n’est pas valide ou a été révoquée. Vérifier la clé et réessayer.",
     tooMany: "Trop de tentatives. Attendre quelques minutes et réessayer.",
+  },
+  checklist: {
+    title: "Avant le premier scrutin",
+    mail: "L’envoi de courriels est configuré",
+    privacyContact: "Un contact pour la protection des renseignements est nommé",
+    administrators: "Deux administrateurs ou plus",
+    approvalRule: "Une règle d’approbation est fixée",
+    confirmed: "Chaque administrateur a confirmé la configuration",
+    fix: "Ouvrir Organisation",
+    done: "fait",
+    todo: "à faire",
+  },
+  privacy: {
+    title: "Confidentialité",
+    lede: "Ce que l’organisation et ce service conservent sur les participants.",
+    contactTitle: "Contact",
+    contact: "Contact pour la protection des renseignements: {name}, {email}.",
+    noContact: "Aucun contact n’est encore nommé.",
+    keptTitle: "Conservé sur un participant",
+    kept: [
+      "L’adresse courriel, pour envoyer un lien de vote personnel.",
+      "Un nom et une référence, seulement quand un scrutin les demande.",
+      "Le jour du vote, sauf si le scrutin masque qui a voté.",
+      "Dans un scrutin nominatif, la réponse à côté de l’adresse. Dans un scrutin secret, la réponse n’a aucun lien avec la personne.",
+    ],
+    mailTitle: "Messages",
+    mail: "Les courriels passent par un fournisseur choisi par l’exploitant. Chaque invitation contient un lien pour arrêter les messages suivants.",
+    retentionTitle: "Conservation",
+    retention: "Les données restent jusqu’à ce qu’un administrateur supprime le scrutin ou l’organisation. Aucune suppression automatique n’existe encore.",
+    rightsTitle: "Accès et correction",
+    rights: "Une demande de consultation ou de correction va au contact pour la protection des renseignements.",
   },
   polls: {
     title: "Scrutins",
@@ -1165,6 +1245,7 @@ const fr: ConsoleMessages = {
     added: "{n} ajoutée(s).",
     duplicates: "{n} déjà sur la liste.",
     rejected: "Non ajoutées:",
+    fromFile: "Ou ajouter un fichier CSV ou texte (l’adresse est la cellule avec une @, les autres cellules forment le nom)",
     reasonInvalid: "adresse non valide",
     reasonDisposable: "service d’adresses jetables",
     reasonDomain: "domaine sans courriel",
@@ -1247,6 +1328,13 @@ const fr: ConsoleMessages = {
     title: "Organisation",
     settings: "Paramètres",
     name: "Nom",
+    privacyTitle: "Contact pour la protection des renseignements",
+    privacyHelp: "Nommé sur la page publique Confidentialité. Les questions sur les renseignements personnels vont à cette personne.",
+    privacyName: "Nom",
+    privacyEmail: "Adresse courriel",
+    privacySave: "Enregistrer le contact",
+    privacySaved: "Contact enregistré.",
+    privacyPage: "Page Confidentialité",
     nameLocked: "Le nom est fixé tant qu’un scrutin est planifié ou ouvert, car les participants en ont été informés. Chaque scrutin garde le nom sous lequel il a été publié.",
     language: "Langue de l’interface",
     template: "Modèle de bulletin par défaut",
@@ -1456,7 +1544,7 @@ const fr: ConsoleMessages = {
     what: "Quoi",
     who: "Par",
     link: "Registre des changements",
-    kinds: { space_created: "Organisation créée", space_updated: "Renseignements modifiés", policy_changed: "Règle d’approbation modifiée", key_created: "Clé créée", key_revoked: "Clé révoquée", setup_confirmed: "Renseignements confirmés", poll_published: "Scrutin publié", request_created: "Approbation demandée", request_answered: "Réponse donnée", request_approved: "Demande approuvée", request_rejected: "Demande refusée", request_lapsed: "Demande expirée", request_used: "Approbation utilisée", request_blocked: "Approbation impossible à appliquer" },
+    kinds: { privacy_officer_set: "Contact de la protection des renseignements modifié", space_created: "Organisation créée", space_updated: "Renseignements modifiés", policy_changed: "Règle d’approbation modifiée", key_created: "Clé créée", key_revoked: "Clé révoquée", setup_confirmed: "Renseignements confirmés", poll_published: "Scrutin publié", request_created: "Approbation demandée", request_answered: "Réponse donnée", request_approved: "Demande approuvée", request_rejected: "Demande refusée", request_lapsed: "Demande expirée", request_used: "Approbation utilisée", request_blocked: "Approbation impossible à appliquer" },
   },
   approval: {
     title: "Approbations",
@@ -1648,6 +1736,8 @@ const fr: ConsoleMessages = {
     hide_count_needs_anonymous: "Masquer le nombre de bulletins exige un affichage à la fermeture et une liste qui n’indique pas qui a voté.",
     already_released: "Les résultats ont déjà été libérés.",
     not_counted: "Dépouiller d’abord les bulletins.",
+    privacy_email_invalid: "Saisir une adresse courriel valide.",
+    privacy_incomplete: "Donner un nom et une adresse courriel, ou aucun des deux.",
     cancel_locked: "Ce scrutin ne peut plus être annulé: le vote a commencé et le scrutin a été réglé pour aller à son terme.",
     not_open: "Ce scrutin n’est pas encore ouvert.",
     already_voted: "Un bulletin a déjà été déposé avec ce lien.",

@@ -35,6 +35,20 @@ Every status or error message has three parts, in this order:
 2. what it means for the vote or the data;
 3. the next action, or the fact that none is needed.
 
+## String review
+
+A pull request that adds or edits user-facing text is reviewed against this guide. The pull request template carries the checklist. The reviewer reads each string in both languages and checks:
+
+1. The text sits in the functional register, unless it is a tagline, headline or lead line.
+2. No exclamation mark, no second person, no superlative or promise, no pronoun that points back at the previous sentence.
+3. Each status or error message has the three parts of the message pattern.
+4. Each term is defined where it first appears on a page, and matches the [glossary](glossary.md).
+5. English and French carry the same content, written in each language and not translated word by word.
+6. French typography: no space before `:`, `;`, `!` or `?`, spaces inside « », typographic apostrophe, no dash used as a pause.
+7. No statement about a feature that does not exist.
+
+Some of these are enforced by tests (see [translating.md](translating.md)). The rest is review.
+
 ## Languages
 
 - One language is displayed at a time. A language switcher is always available. The initial language follows the browser setting; French is used when the browser language is neither French nor English.

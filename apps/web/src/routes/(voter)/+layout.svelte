@@ -52,7 +52,7 @@
           <span>{data.build.commit}</span>{/if}
       </p>
       <p>
-        <a href="/changelog">{t.changelog.link}</a><span class="sep" aria-hidden="true">·</span><a href={data.sourceUrl}>{t.shell.source}</a><span class="sep" aria-hidden="true">·</span>{t.shell.licence}
+        <a href="/privacy">{consoleMessages[data.locale].privacy.title}</a><span class="sep" aria-hidden="true">·</span><a href="/changelog">{t.changelog.link}</a><span class="sep" aria-hidden="true">·</span><a href={data.sourceUrl}>{t.shell.source}</a><span class="sep" aria-hidden="true">·</span>{t.shell.licence}
       </p>
     </footer>
   </div>

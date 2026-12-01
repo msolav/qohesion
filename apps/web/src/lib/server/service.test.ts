@@ -930,6 +930,29 @@ describe("held results and a hidden count", () => {
   });
 });
 
+describe("the privacy contact and the setup checklist", () => {
+  it("keeps a name and an email together, only for the owner, and writes the change to the record", () => {
+    expect(service.privacyOfficer(owner.spaceId)).toEqual({ name: "", email: "" });
+    expect(service.setPrivacyOfficer(owner, { name: "Marie", email: "" })).toEqual({ ok: false, error: "privacy_incomplete" });
+    expect(service.setPrivacyOfficer(owner, { name: "Marie", email: "not an address" })).toEqual({ ok: false, error: "privacy_email_invalid" });
+    must(service.setPrivacyOfficer(owner, { name: "Marie Tremblay", email: "privacy@example.org" }));
+    expect(service.privacyOfficer(owner.spaceId)).toEqual({ name: "Marie Tremblay", email: "privacy@example.org" });
+    expect(service.publicSpace()?.id).toBe(owner.spaceId);
+    const key = must(service.createKey(owner, { label: "Clerk", owner: false, administrator: true }));
+    const clerk = service.session(service.signIn(key.key) ?? "") as Session;
+    expect(service.setPrivacyOfficer(clerk, { name: "", email: "" })).toEqual({ ok: false, error: "forbidden" });
+    expect(service.governanceRecord(owner)?.entries.some((e) => e.kind === "privacy_officer_set")).toBe(true);
+    must(service.setPrivacyOfficer(owner, { name: "", email: "" }));
+    expect(service.privacyOfficer(owner.spaceId).email).toBe("");
+  });
+
+  it("lists what an installation still lacks", () => {
+    expect(service.setupChecklist(owner.spaceId, false)).toEqual({ mail: false, privacyContact: false, administrators: false, approvalRule: false, confirmed: false });
+    must(service.setPrivacyOfficer(owner, { name: "Marie", email: "m@example.org" }));
+    expect(service.setupChecklist(owner.spaceId, true)).toMatchObject({ mail: true, privacyContact: true, administrators: false });
+  });
+});
+
 describe("actions that need a permit once approvals apply", () => {
   function setup(abstention: "neutral" | "agreement" = "neutral") {
     const key = must(service.createKey(owner, { label: "Clerk", owner: false, administrator: true }));

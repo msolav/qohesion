@@ -373,6 +373,12 @@ html:has(.cx),body:has(.cx){background:#0F224C}
 .bld-step-btn:not([aria-current="step"]) .t{display:none}
 .bld-step-btn:not([aria-current="step"]){padding-right:var(--space-1)}
 
+.cx-file{display:grid;gap:var(--space-1);margin-top:var(--space-3)}
+.cx-file label{font-weight:600;color:var(--hi)}
+.cx-checks{list-style:none;margin:var(--space-2) 0;padding:0;display:grid;gap:var(--space-1)}
+.cx-checks li{display:flex;align-items:center;gap:var(--space-2)}
+.cx-checks .mark{display:inline-grid;place-items:center;width:18px;height:18px;border:1.5px solid currentColor;border-radius:50%;flex:none}
+.cx-checks .done .mark{background:var(--mint);border-color:var(--mint);color:#0b1b3a}
 .bld-step{display:grid;gap:var(--space-5);align-content:start;animation:bld-in .22s cubic-bezier(.16,1,.3,1)}
 .bld-step[hidden]{display:none}
 .bld-step>h2{font-size:clamp(1.5rem,4vw,1.9rem);line-height:1.15;letter-spacing:-.01em}
