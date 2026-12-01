@@ -71,7 +71,8 @@
         <p class="cx-help" id="addresses-help">{m.roll.addHelp}</p>
         <div class="cx-file">
           <label for="csv-file">{m.roll.fromFile}</label>
-          <input id="csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" onchange={readFile} />
+          <input id="csv-file" type="file" accept=".csv,.txt,text/csv,text/plain" onchange={readFile} aria-describedby="csv-help" />
+          <p class="cx-help" id="csv-help">{m.roll.fromFileHelp}</p>
         </div>
         {#if failed}<p class="cx-error" id="addresses-error" role="alert">{errorText(m, failed.error)}</p>{/if}
       </div>

@@ -47,7 +47,7 @@
   </div>
 {/if}
 {#if form && "requested" in form && form.requested}<p class="cx-notice gap" role="status">{m.approval.requested} <a href="/console/approvals">{m.approval.requestedSee}</a></p>{/if}
-{#each [data.actions.close_poll, data.actions.release_results, data.actions.cancel_poll, data.actions.open_scheduled] as pending (pending.request?.id ?? pending.state)}
+{#each [data.actions.close_poll, data.actions.release_results, data.actions.cancel_poll, data.actions.open_scheduled] as pending, i (i)}
   {#if pending.request}
     {#if pending.state === "approved"}<p class="cx-notice gap" role="status">{m.approval.approvedUse}</p>{/if}
     <div class="cx-approvals gap"><ApprovalCard request={pending.request} locale={data.locale} timeZone={data.timeZone} me={data.me} canAnswer={data.canAnswer} showLink={false} /></div>

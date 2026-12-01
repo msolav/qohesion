@@ -26,26 +26,6 @@
 <div class="cx-title"><h1>{m.space.title}</h1></div>
 
 {#if form && "requested" in form && form.requested}<p class="cx-notice gap" role="status">{m.approval.requested} <a href="/console/approvals">{m.approval.requestedSee}</a></p>{/if}
-<section class="cx-section" aria-labelledby="privacy-h">
-  <h2 id="privacy-h">{m.space.privacyTitle}</h2>
-  <p class="cx-help">{m.space.privacyHelp} <a href="/privacy">{m.space.privacyPage}</a></p>
-  <form class="cx-form gap" method="POST" action="?/privacy" use:enhance>
-    {#if form && "privacySaved" in form}<p class="cx-notice" role="status">{m.space.privacySaved}</p>{/if}
-    <div class="cx-two">
-      <div class="cx-field" class:invalid={failedIn("privacy")}>
-        <label for="privacy_name">{m.space.privacyName}</label>
-        <input id="privacy_name" name="privacy_name" type="text" maxlength="80" value={data.officer.name} autocomplete="off" />
-      </div>
-      <div class="cx-field" class:invalid={failedIn("privacy")}>
-        <label for="privacy_email">{m.space.privacyEmail}</label>
-        <input id="privacy_email" name="privacy_email" type="email" maxlength="120" value={data.officer.email} autocomplete="off" spellcheck="false" />
-      </div>
-    </div>
-    {#if failedIn("privacy")}<p class="cx-error" role="alert">{errorText(m, failedIn("privacy")?.error)}</p>{/if}
-    <div class="cx-actions"><button class="cx-btn" type="submit">{m.space.privacySave}</button></div>
-  </form>
-</section>
-
 <section aria-labelledby="settings-h">
   <h2 id="settings-h">{m.space.settings}</h2>
   <form class="cx-form gap" method="POST" action="?/save" use:enhance>
@@ -75,6 +55,26 @@
       </div>
     </div>
     <div class="cx-actions"><button class="cx-btn" type="submit">{m.space.save}</button></div>
+  </form>
+</section>
+
+<section class="cx-section" aria-labelledby="privacy-h">
+  <h2 id="privacy-h">{m.space.privacyTitle}</h2>
+  <p class="cx-help">{m.space.privacyHelp} <a href="/privacy">{m.space.privacyPage}</a></p>
+  <form class="cx-form gap" method="POST" action="?/privacy" use:enhance>
+    {#if form && "privacySaved" in form}<p class="cx-notice" role="status">{m.space.privacySaved}</p>{/if}
+    <div class="cx-two">
+      <div class="cx-field" class:invalid={failedIn("privacy")}>
+        <label for="privacy_name">{m.space.privacyName}</label>
+        <input id="privacy_name" name="privacy_name" type="text" maxlength="80" value={data.officer.name} autocomplete="off" />
+      </div>
+      <div class="cx-field" class:invalid={failedIn("privacy")}>
+        <label for="privacy_email">{m.space.privacyEmail}</label>
+        <input id="privacy_email" name="privacy_email" type="email" maxlength="120" value={data.officer.email} autocomplete="off" spellcheck="false" />
+      </div>
+    </div>
+    {#if failedIn("privacy")}<p class="cx-error" role="alert">{errorText(m, failedIn("privacy")?.error)}</p>{/if}
+    <div class="cx-actions"><button class="cx-btn" type="submit">{m.space.privacySave}</button></div>
   </form>
 </section>
 

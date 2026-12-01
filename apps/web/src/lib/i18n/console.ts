@@ -73,7 +73,7 @@ export interface ConsoleMessages {
   };
   readonly roll: {
     readonly title: string; readonly add: string; readonly addHelp: string; readonly addPlaceholder: string; readonly addSubmit: string;
-    readonly fromFile: string; readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string; readonly reasonDomain: string; readonly suggestTitle: string; readonly suggestItem: string;
+    readonly fromFile: string; readonly fromFileHelp: string; readonly added: string; readonly duplicates: string; readonly rejected: string; readonly reasonInvalid: string; readonly reasonDisposable: string; readonly reasonDomain: string; readonly suggestTitle: string; readonly suggestItem: string;
     readonly address: string; readonly status: string; readonly link: string; readonly late: string; readonly remove: string; readonly empty: string;
     readonly joinTitle: string; readonly joinHelp: string; readonly joinCopy: string; readonly joinCode: string; readonly joinDomains: string; readonly joinNotYet: string;
     readonly fixedRoll: string; readonly linksTitle: string; readonly linksText: string; readonly copyLink: string; readonly copyAll: string; readonly lateNote: string; readonly votedNote: string; readonly hiddenNote: string; readonly day: string;
@@ -443,7 +443,8 @@ const en: ConsoleMessages = {
     added: "{n} added.",
     duplicates: "{n} already on the roll.",
     rejected: "Not added:",
-    fromFile: "Or add a CSV or text file (the address is the cell with an @, other cells are the name)",
+    fromFile: "Or add a CSV or text file",
+    fromFileHelp: "The cell with an @ is the address. Other cells are the name.",
     reasonInvalid: "not a valid address",
     reasonDisposable: "a disposable address service",
     reasonDomain: "domain accepts no email",
@@ -1245,7 +1246,8 @@ const fr: ConsoleMessages = {
     added: "{n} ajoutée(s).",
     duplicates: "{n} déjà sur la liste.",
     rejected: "Non ajoutées:",
-    fromFile: "Ou ajouter un fichier CSV ou texte (l’adresse est la cellule avec une @, les autres cellules forment le nom)",
+    fromFile: "Ou ajouter un fichier CSV ou texte",
+    fromFileHelp: "La cellule avec une @ est l’adresse. Les autres cellules forment le nom.",
     reasonInvalid: "adresse non valide",
     reasonDisposable: "service d’adresses jetables",
     reasonDomain: "domaine sans courriel",
