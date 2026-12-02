@@ -152,7 +152,8 @@ export function privateKeyFromCountingKey(countingKey: string) {
 /**
  * Opens one sealed ballot: base64url of ephemeral public key (32), nonce (12), tag (16), ciphertext. The key is
  * X25519 agreement with the ephemeral key, HKDF-SHA-256 (salt: the ephemeral public key, info "qohesion-ballot-v1"),
- * AES-256-GCM. The plaintext is padded to 256 bytes: a zero byte, a length byte, the text, zeros.
+ * AES-256-GCM. The plaintext is padded to the block of the poll: 256 bytes (a zero byte, a length byte, the text, zeros), or
+ * for a poll whose largest answer is longer than 254 bytes a multiple of 256 (the byte 1, two length bytes, the text, zeros).
  * Returns null when the key is wrong or the ballot was altered (the tag does not match).
  */
 export function openSealed(privateKey: NonNullable<ReturnType<typeof privateKeyFromCountingKey>>, sealed: string): string | null {
@@ -166,6 +167,12 @@ export function openSealed(privateKey: NonNullable<ReturnType<typeof privateKeyF
     const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(32, 44));
     decipher.setAuthTag(data.subarray(44, 60));
     const plain = Buffer.concat([decipher.update(data.subarray(60)), decipher.final()]);
+    if (plain[0] === 1) {
+      // A poll whose largest answer does not fit 256 bytes: the byte 1, two length bytes (big endian), the text, zeros, in a multiple of 256 bytes.
+      if (plain.length <= PAD_TO || plain.length % PAD_TO !== 0) return null;
+      const size = plain.readUInt16BE(1);
+      return size > plain.length - 3 ? null : plain.subarray(3, 3 + size).toString("utf8");
+    }
     if (plain[0] !== 0) return plain.toString("utf8"); // an earlier, unpadded ballot
     if (plain.length !== PAD_TO) return null;
     const length = plain[1] ?? 0;

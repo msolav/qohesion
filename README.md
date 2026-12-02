@@ -31,7 +31,7 @@ Qohesion aims to be:
 ## What it will do / Ce que ça fera
 
 - Member registration and invitation by email (your SMTP), with configurable roles and privileges.
-- Multiple ballot types: yes/no/abstain, single choice, multiple choice, approval, ranked choice, multi-seat elections, consultations with free-text comments.
+- Multiple ballot types: yes/no/abstain, single choice and approval voting (built), then ranked choice, multi-seat elections, consultations with free-text comments.
 - Configurable decision rules: quorum, simple majority, two-thirds, per-body thresholds.
 - Open, secret or pseudonymous ballots, chosen per vote.
 - Proxies and delegation where the by-laws allow it.

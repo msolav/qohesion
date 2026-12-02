@@ -12,9 +12,9 @@
 
 {#if data.results}
   {#key poll.status}
-    <ResultsPanel locale={data.locale} pollId={poll.id} options={poll.options} timing={poll.timing} audience={poll.audience} markFill={poll.markFill} initial={data.results} />
+    <ResultsPanel locale={data.locale} pollId={poll.id} options={poll.options} questions={poll.questions} timing={poll.timing} audience={poll.audience} markFill={poll.markFill} initial={data.results} />
   {/key}
-  {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={poll.options} pollId={poll.id} />{/if}
+  {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={poll.options} questions={poll.questions} pollId={poll.id} />{/if}
 {#if data.ledger}<LedgerPanel locale={data.locale} ledger={data.ledger} check={form?.check ?? null} />
   {:else if poll.status === "open"}<p class="cx-help gap">{m.results.ledgerNotYet}</p>{/if}
 {:else}

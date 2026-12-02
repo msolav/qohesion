@@ -91,29 +91,59 @@ export function keyMatches(countingKey: string, publicKey: string): boolean {
 }
 
 /**
- * Every plaintext is padded to the same length before it is encrypted, so that the size of a sealed ballot does not
- * tell which choice it holds ("for" and "against" would otherwise differ). Format: a zero byte, one length byte, the
- * text, then zeros up to PAD_TO. A plaintext that does not start with a zero byte is an earlier, unpadded ballot.
+ * Every plaintext of a poll is padded to the same length before it is encrypted, so that the size of a sealed ballot does
+ * not tell which choice it holds ("for" and "against" would otherwise differ). The length depends on the poll and never on
+ * the answer. Two layouts:
+ *
+ * - 256 bytes: a zero byte, one length byte, the text, then zeros. The text holds at most 254 bytes. Every poll whose
+ *   largest possible answer fits uses it.
+ * - A multiple of 256 bytes above that, for a poll whose largest possible answer does not fit (approval questions with
+ *   many options): the byte 1, two length bytes (big endian), the text, then zeros.
+ *
+ * A plaintext that starts with neither byte is an earlier, unpadded ballot (an option id, which starts with a letter).
  */
 const PAD_TO = 256;
+const SMALL_TEXT = PAD_TO - 2;
+const LARGE_HEADER = 3;
 
-function pad(plaintext: string): Buffer {
+/** The size of the block for a poll whose largest answer is `maxBytes` long. Always 256 or a multiple of 256. */
+export function blockSizeFor(maxBytes: number): number {
+  return maxBytes <= SMALL_TEXT ? PAD_TO : Math.ceil((maxBytes + LARGE_HEADER) / PAD_TO) * PAD_TO;
+}
+
+/** The longest text that fits a block of this size. */
+export const textLimit = (block: number): number => (block <= PAD_TO ? SMALL_TEXT : block - LARGE_HEADER);
+
+function pad(plaintext: string, block: number): Buffer {
   const bytes = Buffer.from(plaintext, "utf8");
-  if (bytes.length > PAD_TO - 2) throw new Error("A sealed ballot is limited to 254 bytes");
-  const out = Buffer.alloc(PAD_TO);
-  out[1] = bytes.length;
-  bytes.copy(out, 2);
+  if (block < PAD_TO || block % PAD_TO !== 0 || block > 65_536) throw new Error("A sealed block is a multiple of 256 bytes");
+  if (bytes.length > textLimit(block)) throw new Error(`A sealed ballot of this poll is limited to ${textLimit(block)} bytes`);
+  const out = Buffer.alloc(block);
+  if (block === PAD_TO) {
+    out[1] = bytes.length;
+    bytes.copy(out, 2);
+  } else {
+    out[0] = 1;
+    out.writeUInt16BE(bytes.length, 1);
+    bytes.copy(out, LARGE_HEADER);
+  }
   return out;
 }
 
 function unpad(plain: Buffer): string | null {
+  if (plain[0] === 1) {
+    if (plain.length <= PAD_TO || plain.length % PAD_TO !== 0) return null;
+    const length = plain.readUInt16BE(1);
+    return length > plain.length - LARGE_HEADER ? null : plain.subarray(LARGE_HEADER, LARGE_HEADER + length).toString("utf8");
+  }
   if (plain[0] !== 0) return plain.toString("utf8");
   if (plain.length !== PAD_TO) return null;
   const length = plain[1] ?? 0;
-  return length > PAD_TO - 2 ? null : plain.subarray(2, 2 + length).toString("utf8");
+  return length > SMALL_TEXT ? null : plain.subarray(2, 2 + length).toString("utf8");
 }
 
-export function seal(publicKey: string, plaintext: string): string {
+/** Encrypts a text to the poll's public key, in a block of `block` bytes (see `blockSizeFor`). */
+export function seal(publicKey: string, plaintext: string, block: number = PAD_TO): string {
   const recipient = createPublicKey({ key: Buffer.concat([SPKI_PREFIX, Buffer.from(publicKey, "base64url")]), format: "der", type: "spki" });
   const ephemeral = generateKeyPairSync("x25519");
   const ephemeralPublic = Buffer.from(ephemeral.publicKey.export({ format: "der", type: "spki" }).subarray(-32));
@@ -121,7 +151,7 @@ export function seal(publicKey: string, plaintext: string): string {
   const key = Buffer.from(hkdfSync("sha256", shared, ephemeralPublic, INFO, 32));
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const body = Buffer.concat([cipher.update(pad(plaintext)), cipher.final()]);
+  const body = Buffer.concat([cipher.update(pad(plaintext, block)), cipher.final()]);
   return Buffer.concat([ephemeralPublic, iv, cipher.getAuthTag(), body]).toString("base64url");
 }
 

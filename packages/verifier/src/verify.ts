@@ -12,7 +12,10 @@ export interface Check {
   readonly detail: string;
 }
 
-/** Counts by option, for each question id. */
+/**
+ * Counts by option, for each question id. An approval question holds a list of options in one answer (the ids joined by
+ * commas, empty for none): the count of an option is the number of ballots that list it.
+ */
 export type Tally = Record<string, Record<string, number>>;
 
 export interface Approval {
@@ -235,16 +238,22 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
 
   // 12. Recount
   let tally: Tally | null = null;
+  // Ballots that approve no option, by question: only an approval question has an empty answer.
+  const blanks: Record<string, number> = {};
+  let counted = 0;
   if (readable) {
     tally = {};
     ballots.forEach((answers, i) => {
       if (replacedIndex.has(i) && excluded > 0) return;
-      for (const [question, option] of Object.entries(answers ?? {})) {
+      counted++;
+      for (const [question, answer] of Object.entries(answers ?? {})) {
         const own = (tally![question] ??= {});
-        own[option] = (own[option] ?? 0) + 1;
+        const approved = answer === "" ? [] : answer.split(",");
+        if (approved.length === 0) blanks[question] = (blanks[question] ?? 0) + 1;
+        for (const option of approved) own[option] = (own[option] ?? 0) + 1;
       }
     });
-    const summary = Object.entries(tally).map(([q, counts]) => `${q}: ${Object.entries(counts).map(([o, n]) => `${o}=${n}`).join(" ")}`).join("; ");
+    const summary = Object.entries(tally).map(([q, counts]) => `${q}: ${Object.entries(counts).map(([o, n]) => `${o}=${n}`).join(" ")}${blanks[q] ? ` (none=${blanks[q]})` : ""}`).join("; ");
     add("recount", "pass", "Ballots recounted per question", `${ballots.length - excluded} ballots counted${excluded > 0 ? `, ${excluded} replaced ones excluded` : ""}. ${summary || "(none)"}.`);
   } else {
     add("recount", "skip", "Ballots recounted per question", "Not possible: some ballots are unreadable.");
@@ -260,6 +269,13 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
     add("totals", "skip", "Recount equals the published results", results === null ? "No published results in the transcript, and none given (--results)." : "The results file holds no totals (not shown to this viewer, or not counted yet).");
   } else {
     const diffs: string[] = [];
+    // An approval question also publishes the ballots that approve no option, and the results the ballots counted: both are checked when given.
+    for (const [question, theirs] of Object.entries(publishedBlanks(results))) {
+      const mine = blanks[question] ?? 0;
+      if (mine !== theirs) diffs.push(`${question}/(no option): recount ${mine}, published ${theirs}`);
+    }
+    const publishedBallots = results?.["ballots"];
+    if (typeof publishedBallots === "number" && publishedBallots !== counted) diffs.push(`ballots: recount ${counted}, published ${publishedBallots}`);
     for (const question of new Set([...Object.keys(published), ...Object.keys(tally)])) {
       const mine = tally[question] ?? {};
       const theirs = published[question];
@@ -278,6 +294,16 @@ export function verifyTranscript(transcript: unknown, options: Options = {}): Re
   }
 
   return done({ ...base, checkpoint: cp, tally, approval, replaced: excluded });
+}
+
+/** Ballots that approve no option, by question, from the results endpoint. Only approval questions carry the field. */
+export function publishedBlanks(results: Record<string, unknown> | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  const questions = results?.["questions"];
+  if (Array.isArray(questions)) {
+    for (const q of questions) if (isRecord(q) && typeof q["id"] === "string" && Number.isSafeInteger(q["blank"])) out[q["id"]] = q["blank"] as number;
+  }
+  return out;
 }
 
 /** Totals by question from the results endpoint: `questions` when present, else `counts` as question q1. Null when withheld. */

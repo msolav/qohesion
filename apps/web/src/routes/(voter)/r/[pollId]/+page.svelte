@@ -18,10 +18,10 @@
     <h1 class="results-title">{data.poll.title}</h1>
     {#if data.results}
       {#key data.poll.status}
-        <ResultsPanel locale={data.locale} pollId={data.poll.id} options={data.poll.options} timing={data.poll.timing} audience={data.poll.audience} markFill={data.poll.markFill} initial={data.results} />
+        <ResultsPanel locale={data.locale} pollId={data.poll.id} options={data.poll.options} questions={data.poll.questions} timing={data.poll.timing} audience={data.poll.audience} markFill={data.poll.markFill} initial={data.results} />
       {/key}
     {/if}
-    {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={data.poll.options} pollId={data.poll.id} />{/if}
+    {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={data.poll.options} questions={data.poll.questions} pollId={data.poll.id} />{/if}
 {#if data.ledger}<LedgerPanel locale={data.locale} ledger={data.ledger} check={form?.check ?? null} />{/if}
   </section>
 </div>

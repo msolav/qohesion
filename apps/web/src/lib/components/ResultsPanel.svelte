@@ -5,12 +5,29 @@
   import { optionLabel } from "#lib/option-labels.js";
   import { iconOf, iconPath } from "#lib/option-style.js";
   import type { PollStatus, ResultsAudience, ResultsTiming } from "#lib/results-rules.js";
+  import { percentOf, summarize, verdict } from "#lib/results-view.js";
+  import type { QuestionType } from "#lib/methods.js";
+  import { answerText } from "#lib/answer-text.js";
   import type { ResultsView } from "#lib/server/service.js";
+
+  interface ResultsOption {
+    readonly id: string;
+    readonly label: string | null;
+    readonly icon?: string | null;
+    readonly color?: string | null;
+  }
+  interface ResultsQuestion {
+    readonly id: string;
+    readonly type: QuestionType | string;
+    readonly prompt: string;
+    readonly options: readonly ResultsOption[];
+  }
 
   let {
     locale,
     pollId,
     options,
+    questions = undefined,
     timing,
     audience,
     initial,
@@ -19,7 +36,9 @@
   }: {
     locale: Locale;
     pollId: string;
-    options: readonly { id: string; label: string | null; icon?: string | null; color?: string | null }[];
+    options: readonly ResultsOption[];
+    /** Every question as the reader sees it, with its type. Absent: one question made of `options`. */
+    questions?: readonly ResultsQuestion[] | undefined;
     timing: ResultsTiming;
     audience: ResultsAudience;
     initial: ResultsView;
@@ -35,9 +54,20 @@
   let busy = $state(false);
 
   const status = $derived<PollStatus>(view.status);
-  const total = $derived(view.counts ? Object.values(view.counts).reduce((a, b) => a + b, 0) : 0);
-  const best = $derived(view.counts ? Math.max(0, ...Object.values(view.counts)) : 0);
-  const leaders = $derived(view.counts ? Object.entries(view.counts).filter(([, n]) => n === best && best > 0).length : 0);
+  const asked = $derived<readonly ResultsQuestion[]>(questions && questions.length > 0 ? questions : [{ id: "q1", type: "single", prompt: "", options }]);
+  const many = $derived(asked.length > 1);
+  const typeOf = (q: ResultsQuestion): QuestionType => (q.type === "multiple" ? "multiple" : q.type === "yes-no" ? "yes-no" : "single");
+  /** The counts of every question, for those who see the totals: question 1 alone for a result that came without the list. */
+  const counted = $derived(view.counts ? (view.questions ?? [{ id: "q1", counts: view.counts }]) : []);
+  const ballots = $derived(view.ballots ?? view.turnout);
+  const rows = $derived(
+    asked.map((q) => {
+      const own = counted.find((c) => c.id === q.id);
+      const type = typeOf(q);
+      return { q, type, own, summary: own ? summarize(type, own.counts, ballots) : null };
+    }),
+  );
+  const blank = (own: { blank?: number } | undefined): number => own?.blank ?? 0;
   const blocked = $derived<"timing" | "audience" | null>(view.access.totals ? null : status === "open" && timing === "close" ? "timing" : "audience");
   const clock = $derived(new Intl.DateTimeFormat(locale === "fr" ? "fr-CA" : "en-CA", { timeStyle: "medium" }).format(updatedAt));
 
@@ -75,7 +105,6 @@
     };
   });
 
-  const percent = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
 </script>
 
 <section aria-labelledby="results-title">
@@ -93,28 +122,36 @@
   {/if}
 
   {#if view.counts}
-    {#if total === 0}
-      <p class="cx-notice gap">{m.results.noBallots}</p>
-    {:else}
-      <ul class="cx-bars gap" data-fill={markFill ? "" : undefined} aria-label={m.results.share}>
-        {#each options as option (option.id)}
-          {@const n = view.counts[option.id] ?? 0}
-          {@const glyph = iconPath(iconOf(option))}
-          <li class="cx-bar {option.id}" data-color={option.color ?? undefined} class:lead={n === best && best > 0 && leaders === 1}>
-            <div class="row">
-              {#if glyph}
-                <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d={glyph} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-              {/if}
-              <span class="name">{optionLabel(locale, option)}</span>
-              <span class="count">{n}</span>
-              <span class="pct">{percent(n)} %</span>
-            </div>
-            <div class="track" aria-hidden="true"><span class="fill w{percent(n)}"></span></div>
-          </li>
-        {/each}
-      </ul>
-      <p class="cx-help gap">{m.results.total}: {total}{#if leaders > 1} · {m.results.tie}{/if}</p>
-    {/if}
+    {#each rows as { q, type, own, summary } (q.id)}
+      {@const shown = own?.counts ?? {}}
+      {#if many}<h3 class="gap">{q.prompt}</h3>{/if}
+      {#if summary && verdict(type, summary) === "no_ballots"}
+        <p class="cx-notice gap">{m.results.noBallots}</p>
+      {:else if summary}
+        <ul class="cx-bars gap" data-fill={markFill ? "" : undefined} aria-label={type === "multiple" ? m.results.shareApproval : m.results.share}>
+          {#each q.options as option (option.id)}
+            {@const n = shown[option.id] ?? 0}
+            {@const glyph = iconPath(iconOf(option))}
+            <li class="cx-bar {option.id}" data-color={option.color ?? undefined} class:lead={n === summary.best && summary.best > 0 && summary.leaders === 1}>
+              <div class="row">
+                {#if glyph}
+                  <span class="glyph" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14"><path d={glyph} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                {/if}
+                <span class="name">{optionLabel(locale, option)}</span>
+                <span class="count">{n}{#if type === "multiple"}<span class="sr-only"> {m.results.approvals}</span>{/if}</span>
+                <span class="pct">{percentOf(n, summary.base)} %</span>
+              </div>
+              <div class="track" aria-hidden="true"><span class="fill w{percentOf(n, summary.base)}"></span></div>
+            </li>
+          {/each}
+        </ul>
+        {#if type === "multiple"}
+          <p class="cx-help gap">{m.results.ballots}: {summary.base} · {m.results.blank}: {blank(own)}{#if verdict(type, summary) === "tie"} · {m.results.tieApproval}{:else if verdict(type, summary) === "no_approval"} · {m.results.noApproval}{/if}</p>
+        {:else}
+          <p class="cx-help gap">{m.results.total}: {summary.base}{#if verdict(type, summary) === "tie"} · {m.results.tie}{/if}</p>
+        {/if}
+      {/if}
+    {/each}
   {:else if view.held}
     <div class="cx-notice gap"><div><b>{m.results.heldTitle}</b><p>{m.results.heldText}</p></div></div>
   {:else if view.pending}
@@ -131,8 +168,14 @@
         <thead><tr><th scope="col">{m.results.answersWho}</th><th scope="col">{m.results.answersChoice}</th></tr></thead>
         <tbody>
           {#each view.answers as a, i (i)}
-            {@const option = options.find((o) => o.id === a.choice)}
-            <tr><td class="addr">{a.who}</td><td>{option ? optionLabel(locale, option) : a.choice}</td></tr>
+            <tr>
+              <td class="addr">{a.who}</td>
+              <td>
+                {#each asked as q, qi (q.id)}
+                  {#if many}<span class="cx-help">{qi + 1}. </span>{/if}{answerText(locale, q, a.answers[q.id] ?? (q.id === "q1" ? a.choice : undefined), m.voter.noneChosen)}{#if many}<br />{/if}
+                {/each}
+              </td>
+            </tr>
           {/each}
         </tbody>
       </table>

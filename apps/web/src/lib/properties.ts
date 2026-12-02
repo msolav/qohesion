@@ -13,7 +13,7 @@ import { consoleMessages, fill, rulesSentence } from "./i18n/console.js";
 import type { Enrollment } from "./enrollment.js";
 import { guideMessages, type PropertyId, type TopicId } from "./i18n/guide.js";
 import type { Locale } from "./i18n/negotiate.js";
-import type { MethodId } from "./methods.js";
+import { METHODS, methodOfType, type MethodId, type QuestionType } from "./methods.js";
 import type { ResultsAudience, ResultsTiming } from "./results-rules.js";
 
 /** How a property looks: protected, exposed, plain, or fixed. Each has its own border and tint, so colour is never the only cue. */
@@ -32,7 +32,7 @@ export interface Property {
 
 export interface PropertyInput {
   /** One entry for each question, in order. */
-  readonly questionTypes: readonly ("yes-no" | "single")[];
+  readonly questionTypes: readonly QuestionType[];
   readonly anonymity: "secret" | "named";
   readonly encrypted: boolean;
   readonly timing: ResultsTiming;
@@ -72,8 +72,8 @@ export function typeOfOptions(options: readonly { readonly id: string }[]): "yes
   return ids === "abstain,against,for" ? "yes-no" : "single";
 }
 
-export function methodOfProperty(type: "yes-no" | "single"): MethodId {
-  return type;
+export function methodOfProperty(type: QuestionType): MethodId {
+  return methodOfType(type);
 }
 
 export function propertiesOf(locale: Locale, p: PropertyInput): Property[] {
@@ -90,7 +90,7 @@ export function propertiesOf(locale: Locale, p: PropertyInput): Property[] {
   if (p.questionTypes.length > 1) {
     add("method", "list", "neutral", [fill(g.props.methodMany.badge, { n: p.questionTypes.length })], [fill(g.props.methodMany.text, { n: p.questionTypes.length })], { page: "methods", anchor: methodOfProperty(first) });
   } else {
-    add("method", first === "yes-no" ? "check" : "flag", "neutral", [g.props.method[first].badge], [g.props.method[first].text], { page: "methods", anchor: methodOfProperty(first) });
+    add("method", METHODS.find((x) => x.id === methodOfType(first))?.icon ?? "check", "neutral", [g.props.method[first].badge], [g.props.method[first].text], { page: "methods", anchor: methodOfProperty(first) });
   }
 
   add("closing", "clock", "neutral", [p.closes ?? m.voter.noClose], [p.closes === null ? g.props.texts.closingNone : g.props.closingPlain, rulesSentence(m, p.rules)], null);

@@ -9,6 +9,7 @@
   import { consoleMessages, errorText, fill } from "#lib/i18n/console.js";
   import { guideMessages } from "#lib/i18n/guide.js";
   import { learnHref, propertiesOf } from "#lib/properties.js";
+  import { methodOfType, type QuestionType } from "#lib/methods.js";
   import type { Locale } from "#lib/i18n/negotiate.js";
   import { COLOR_IDS, ICON_IDS, ICONS, COLORS, colorName, iconName } from "#lib/option-style.js";
   import { AUDIENCES, TIMINGS, type Anonymity, type ResultsAudience, type ResultsTiming } from "#lib/results-rules.js";
@@ -60,10 +61,14 @@
   let descriptions = $state<Texts>({ ...blank(), ...(t0?.description ?? {}), ...(t0 && t0.languages.length > 0 ? {} : { [ui]: start?.description ?? "" }) });
   let markFillValue = $state<"outline" | "fill">(start?.markFill ? "fill" : "outline");
   const markFill = $derived(markFillValue === "fill");
-  let kind = $state<"yes-no" | "choice">(start?.kind ?? "yes-no");
+  /** The kind of a question as the form names it: `choice` is one choice among several, `multiple` is approval voting. */
+  type Kind = "yes-no" | "choice" | "multiple";
+  const typeOfKind = (k: Kind): QuestionType => (k === "choice" ? "single" : k === "multiple" ? "multiple" : "yes-no");
+  const kindOfType = (t: QuestionType): Kind => (t === "single" ? "choice" : t === "multiple" ? "multiple" : "yes-no");
+  let kind = $state<Kind>(start?.kind ?? "yes-no");
   interface Extra {
     key: number;
-    kind: "yes-no" | "choice";
+    kind: Kind;
     texts: Texts;
     rows: { key: number; texts: Texts }[];
   }
@@ -76,9 +81,9 @@
       const plain = !(t0 && t0.languages.length > 0);
       return {
         key: extraKey++,
-        kind: q.type === "single" ? ("choice" as const) : ("yes-no" as const),
+        kind: kindOfType(q.type),
         texts: { ...blank(), ...(own?.question ?? {}), ...(plain ? { [ui]: q.prompt } : {}) },
-        rows: (q.type === "single" ? q.options : []).map((o, j) => newExtraRow({ ...(own?.options[j] ?? {}), ...(plain ? { [ui]: o.label } : {}) })),
+        rows: (q.type !== "yes-no" ? q.options : []).map((o, j) => newExtraRow({ ...(own?.options[j] ?? {}), ...(plain ? { [ui]: o.label } : {}) })),
       };
     }),
   );
@@ -213,13 +218,13 @@
   }
   // A threshold reads the totals, and a changed vote needs a pseudonym: the first needs readable ballots, the second sealed ones.
   $effect(() => {
-    if (encryption === "sealed" || extras.length > 0) ruleThreshold = "none";
+    if (encryption === "sealed" || extras.length > 0 || kind === "multiple") ruleThreshold = "none";
     if (encryption !== "sealed") allowChange = false;
   });
   // A refusal from the server sends the person to the step that holds the problem.
   $effect(() => {
     if (!error) return;
-    step = error.startsWith("title") ? 0 : error === "translation_missing" || error === "description_too_long" || error.startsWith("question") ? 1 : error.startsWith("option") ? 2 : ["closes_required", "closes_past", "dates_order", "opens_past", "invalid_rule", "rules_need_readable", "change_needs_encryption", "attestation_required"].includes(error) ? 4 : 3;
+    step = error.startsWith("title") ? 0 : error === "translation_missing" || error === "description_too_long" || error.startsWith("question") ? 1 : error.startsWith("option") ? 2 : ["closes_required", "closes_past", "dates_order", "opens_past", "invalid_rule", "rules_need_readable", "rules_not_for_approval", "change_needs_encryption", "attestation_required"].includes(error) ? 4 : 3;
   });
 
   const labels = $derived(rows.map((r) => r.texts[def].trim()).filter((l) => l.length > 0));
@@ -236,8 +241,9 @@
     title: shown(titles),
     question: shown(questions),
     description: shown(descriptions),
+    type: typeOfKind(kind),
     options:
-      kind === "choice"
+      kind !== "yes-no"
         ? rows.map((r) => ({ id: `p${r.key}`, label: shown(r.texts) || null, icon: r.icon || null, color: r.color || null }))
         : [{ id: "for", label: null }, { id: "against", label: null }, { id: "abstain", label: null }],
     timing,
@@ -271,7 +277,7 @@
   /** The settings as the review step lists them: the same rows the ballot's rules page shows. */
   const properties = $derived(
     propertiesOf(locale, {
-      questionTypes: [kind === "choice" ? "single" : "yes-no", ...extras.map((e) => (e.kind === "choice" ? ("single" as const) : ("yes-no" as const)))],
+      questionTypes: [typeOfKind(kind), ...extras.map((e) => typeOfKind(e.kind))],
       anonymity,
       encrypted: encryption === "sealed",
       timing,
@@ -316,7 +322,7 @@
       problem = m.build.needChoices;
       return false;
     }
-    if (at === 2 && kind === "choice") {
+    if (at === 2 && kind !== "yes-no") {
       const lower = labels.map((l) => l.toLowerCase());
       const untranslated = languages.some((l) => rows.some((r) => r.texts[def].trim() !== "" && r.texts[l].trim() === ""));
       if (untranslated) {
@@ -496,14 +502,15 @@
     <section class="bld-step" id="step-2" hidden={enhanced && step !== 2} aria-labelledby="h-2">
       <h2 id="h-2">{stepLabel("choices")}</h2>
       <fieldset class="cx-field">
-        <legend class="cx-label">{m.form.kind} <GuideLink {locale} page="methods" anchor={"single"} label={g.methods.title} /></legend>
-        <div class="cx-choices cols-2">
+        <legend class="cx-label">{m.form.kind} <GuideLink {locale} page="methods" anchor={methodOfType(typeOfKind(kind))} label={g.methods.title} /></legend>
+        <div class="cx-choices cols-3">
           <label class="cx-choice has-ico"><input type="radio" name="kind" value="yes-no" bind:group={kind} data-first /><span><i class="ico"><UiIcon name="check" /></i><b>{m.form.kindYesNo}</b><small>{m.form.kindYesNoText}</small></span></label>
           <label class="cx-choice has-ico"><input type="radio" name="kind" value="choice" bind:group={kind} /><span><i class="ico"><UiIcon name="list" /></i><b>{m.form.kindChoice}</b><small>{m.form.kindChoiceText}</small></span></label>
+          <label class="cx-choice has-ico"><input type="radio" name="kind" value="multiple" bind:group={kind} /><span><i class="ico"><UiIcon name="tickList" /></i><b>{m.form.kindMultiple}</b><small>{m.form.kindMultipleText}</small></span></label>
         </div>
       </fieldset>
 
-      {#if kind === "choice"}
+      {#if kind !== "yes-no"}
         <fieldset class="cx-field" class:invalid={problem && step === 2}>
           <legend class="cx-label">{m.form.options}</legend>
           <p class="cx-help">{m.form.optionsHelp} <span class="bld-keys">{m.build.optionsKeys}</span></p>
@@ -576,9 +583,10 @@
                 <button type="button" class="bld-tool" aria-label={fill(m.build.removeQuestion, { n: qi + 2 })} onclick={() => removeQuestion(qi)}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg></button>
               </div>
             </div>
-            <div class="cx-choices cols-2" role="radiogroup" aria-label={m.form.kind}>
+            <div class="cx-choices cols-3" role="radiogroup" aria-label={m.form.kind}>
               <label class="cx-choice"><input type="radio" name="q{q.key}_kind" value="yes-no" bind:group={q.kind} /><span><b>{m.form.kindYesNo}</b></span></label>
               <label class="cx-choice"><input type="radio" name="q{q.key}_kind" value="choice" bind:group={q.kind} /><span><b>{m.form.kindChoice}</b></span></label>
+              <label class="cx-choice"><input type="radio" name="q{q.key}_kind" value="multiple" bind:group={q.kind} /><span><b>{m.form.kindMultiple}</b></span></label>
             </div>
             <div class="cx-field">
               <label for="q{q.key}-question-{editing}">{m.form.question}</label>
@@ -586,7 +594,7 @@
                 <input id="q{q.key}-question-{lang}" name="q{q.key}_question_{lang}" type="text" lang={lang} maxlength="300" hidden={lang !== editing} bind:value={q.texts[lang]} autocomplete="off" />
               {/each}
             </div>
-            {#if q.kind === "choice"}
+            {#if q.kind !== "yes-no"}
               <ul class="bld-options">
                 {#each q.rows as r, j (r.key)}
                   <li class="bld-option">
@@ -772,14 +780,15 @@
         <p class="bld-or" aria-hidden="true">{m.form.or}</p>
         <div class="cx-choices cols-3">
           <label class="cx-choice"><input type="radio" name="rule_threshold" value="none" bind:group={ruleThreshold} /><span><b>{m.form.ruleThresholdNone}</b></span></label>
-          <label class="cx-choice"><input type="radio" name="rule_threshold" value="majority" bind:group={ruleThreshold} disabled={encryption === "sealed" || extras.length > 0} /><span><b>{m.form.ruleThresholdMajority}</b></span></label>
-          <label class="cx-choice"><input type="radio" name="rule_threshold" value="percent" bind:group={ruleThreshold} disabled={encryption === "sealed" || extras.length > 0} /><span><b>{m.form.ruleThresholdPercent}</b></span></label>
+          <label class="cx-choice"><input type="radio" name="rule_threshold" value="majority" bind:group={ruleThreshold} disabled={encryption === "sealed" || extras.length > 0 || kind === "multiple"} /><span><b>{m.form.ruleThresholdMajority}</b></span></label>
+          <label class="cx-choice"><input type="radio" name="rule_threshold" value="percent" bind:group={ruleThreshold} disabled={encryption === "sealed" || extras.length > 0 || kind === "multiple"} /><span><b>{m.form.ruleThresholdPercent}</b></span></label>
         </div>
         {#if ruleThreshold === "percent"}
           <div class="bld-rule"><label class="sr-only" for="rule_threshold_p">{m.form.ruleThresholdPercent}</label><input id="rule_threshold_p" name="rule_threshold_p" type="number" min="1" max="100" step="1" inputmode="numeric" bind:value={ruleThresholdP} /><span class="unit">{m.form.percent}</span></div>
         {/if}
         {#if encryption === "sealed"}<p class="cx-help" role="status">{m.form.ruleNeedsReadable} <button type="button" class="cx-link" onclick={() => { encryption = "none"; chosen.encryption = true; }}>{m.form.turnOffEncryption}</button></p>{/if}
         {#if extras.length > 0}<p class="cx-help" role="status">{m.build.thresholdOneQuestion}</p>{/if}
+        {#if kind === "multiple"}<p class="cx-help" role="status">{m.build.thresholdApproval}</p>{/if}
       </fieldset>
 
       <fieldset class="cx-field">
@@ -854,12 +863,13 @@
       <p class="cx-help">{m.build.reviewLead}</p>
       <dl class="bld-review">
         <div><dt>{m.form.pollTitle}</dt><dd>{titles[def] || "–"}<br />{questions[def] || "–"}</dd><dd><button type="button" class="cx-link" onclick={() => go(0)}>{m.build.change}</button></dd></div>
-        <div><dt>{m.form.options}</dt><dd>{kind === "choice" ? labels.join(" · ") || "–" : m.form.kindYesNo}</dd><dd><button type="button" class="cx-link" onclick={() => go(1)}>{m.build.change}</button></dd></div>
-        {#if extras.length > 0}<div><dt>{m.build.moreQuestions}</dt><dd>{fill(m.build.moreCount, { n: extras.length })}</dd><dd><button type="button" class="cx-link" onclick={() => go(1)}>{m.build.change}</button></dd></div>{/if}
+        <div><dt>{m.form.options}</dt><dd>{kind !== "yes-no" ? labels.join(" · ") || "–" : m.form.kindYesNo}</dd><dd><button type="button" class="cx-link" onclick={() => go(2)}>{m.build.change}</button></dd></div>
+        <div><dt>{m.build.reviewMethod}</dt><dd>{[...new Set([typeOfKind(kind), ...extras.map((e) => typeOfKind(e.kind))].map((t) => g.methods.list[methodOfType(t)].name))].join(" · ")}</dd><dd><button type="button" class="cx-link" onclick={() => go(2)}>{m.build.change}</button></dd></div>
+        {#if extras.length > 0}<div><dt>{m.build.moreQuestions}</dt><dd>{fill(m.build.moreCount, { n: extras.length })}</dd><dd><button type="button" class="cx-link" onclick={() => go(2)}>{m.build.change}</button></dd></div>{/if}
       </dl>
       <h3 class="bld-subhead">{m.build.settingsTitle}</h3>
       <PropertyList {locale} items={properties} />
-      <p class="bld-changes"><button type="button" class="cx-link" onclick={() => go(2)}>{m.build.change}: {m.build.stepNames.results}</button><button type="button" class="cx-link" onclick={() => go(3)}>{m.build.change}: {m.build.stepNames.closing}</button></p>
+      <p class="bld-changes"><button type="button" class="cx-link" onclick={() => go(3)}>{m.build.change}: {m.build.stepNames.results}</button><button type="button" class="cx-link" onclick={() => go(4)}>{m.build.change}: {m.build.stepNames.closing}</button></p>
     </section>
 
     <div class="bld-nav">

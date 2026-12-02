@@ -28,7 +28,7 @@ export const METHODS: readonly MethodInfo[] = [
   { id: "single", family: "decision", icon: "flag", state: "built" },
   { id: "majority", family: "decision", icon: "shield", state: "planned" },
   { id: "two-round", family: "decision", icon: "rounds", state: "planned" },
-  { id: "approval", family: "decision", icon: "tickList", state: "planned" },
+  { id: "approval", family: "decision", icon: "tickList", state: "built" },
   { id: "ranked", family: "decision", icon: "ranking", state: "planned" },
   { id: "condorcet", family: "decision", icon: "pairs", state: "planned" },
   { id: "borda", family: "decision", icon: "ranking", state: "planned" },
@@ -45,5 +45,11 @@ export const METHODS: readonly MethodInfo[] = [
   { id: "text", family: "opinion", icon: "text", state: "planned" },
 ];
 
+/**
+ * The type of a question: how its answer is shaped and counted (ADR 0010, ADR 0011). `multiple` is approval voting: a
+ * ballot ticks any number of options, none included.
+ */
+export type QuestionType = "yes-no" | "single" | "multiple";
+
 /** The method a question of the poll is counted by today. */
-export const methodOfType = (type: "yes-no" | "single"): MethodId => type;
+export const methodOfType = (type: QuestionType): MethodId => (type === "multiple" ? "approval" : type);

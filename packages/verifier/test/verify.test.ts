@@ -72,6 +72,60 @@ describe("verifyTranscript", () => {
     expect(r2.tally).toEqual({ q1: { yes: 2, no: 1 } });
   });
 
+  it("recounts an approval question: one count for each option a ballot lists, and the ballots that list none", () => {
+    for (const sealed of [true, false]) {
+      const choices = [{ q1: "o1,o3" }, { q1: "o2" }, { q1: "" }, { q1: "o1,o2,o3" }, { q1: "o3" }];
+      const { ledger, results } = buildFixture(choices, { sealed, approval: ["q1"] });
+      const report = verifyTranscript(ledger, { results });
+      expect(failed(report)).toEqual([]);
+      expect(report.ok).toBe(true);
+      expect(report.tally).toEqual({ q1: { o1: 2, o2: 2, o3: 3 } });
+      expect(report.checks.find((c) => c.id === "recount")?.detail).toMatch(/\(none=1\)/);
+      expect(status(report, "totals")).toBe("pass");
+      expect(results.ballots).toBe(5);
+    }
+  });
+
+  it("keeps a question that every ballot leaves empty in the recount, with zero for each option", () => {
+    const { ledger, results } = buildFixture([{ q1: "" }, { q1: "" }], { sealed: false, approval: ["q1"] });
+    const report = verifyTranscript(ledger, { results });
+    expect(report.tally).toEqual({ q1: {} });
+    expect(report.ok).toBe(true);
+  });
+
+  it("fails when the published approvals, the ballots with none, or the ballots counted differ from the recount", () => {
+    const { ledger, results } = buildFixture([{ q1: "o1,o2" }, { q1: "" }, { q1: "o1" }], { sealed: false, approval: ["q1"] });
+    const wrongCount = clone(results);
+    wrongCount.questions[0]!.counts["o1"] = 3;
+    expect(verifyTranscript(ledger, { results: wrongCount }).checks.find((c) => c.id === "totals")?.detail).toContain("q1/o1: recount 2, published 3");
+    const wrongBlank = clone(results);
+    wrongBlank.questions[0]!.blank = 0;
+    expect(verifyTranscript(ledger, { results: wrongBlank }).checks.find((c) => c.id === "totals")?.detail).toContain("q1/(no option): recount 1, published 0");
+    const wrongBallots = clone(results);
+    wrongBallots.ballots = 4;
+    expect(verifyTranscript(ledger, { results: wrongBallots }).checks.find((c) => c.id === "totals")?.detail).toContain("ballots: recount 3, published 4");
+    expect(verifyTranscript(ledger, { results }).ok).toBe(true);
+  });
+
+  it("leaves replaced ballots out of an approval recount", () => {
+    const { ledger, results } = buildFixture([{ q1: "o1" }, { q1: "o1,o2" }, { q1: "" }], { sealed: false, approval: ["q1"], replaced: [0] });
+    const report = verifyTranscript(ledger, { results });
+    expect(failed(report)).toEqual([]);
+    expect(report.tally).toEqual({ q1: { o1: 1, o2: 1 } });
+    expect(results.ballots).toBe(2);
+  });
+
+  it("opens ballots of a large block, with approval questions beside others", () => {
+    const wide = Array.from({ length: 12 }, (_, i) => `o${i + 1}`).join(",");
+    const choices = Array.from({ length: 8 }, (_, i) => ({ q1: i % 2 === 0 ? wide : "", q2: "for", ...Object.fromEntries(Array.from({ length: 6 }, (_, j) => [`q${j + 3}`, wide])) }));
+    const { ledger, results } = buildFixture(choices, { sealed: true, approval: ["q1", "q3", "q4", "q5", "q6", "q7", "q8"], block: 768 });
+    const report = verifyTranscript(ledger, { results });
+    expect(failed(report)).toEqual([]);
+    expect(status(report, "open")).toBe("pass");
+    expect(report.tally?.["q1"]?.["o12"]).toBe(4);
+    expect(report.tally?.["q2"]).toEqual({ for: 8 });
+  });
+
   it("fails a tampered entry", () => {
     const { ledger, results } = buildFixture(CHOICES);
     const bad = clone(ledger);

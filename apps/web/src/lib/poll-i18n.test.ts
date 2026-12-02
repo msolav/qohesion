@@ -42,6 +42,22 @@ describe("poll content in several languages", () => {
     expect(localize({ ...poll, translations: NO_TRANSLATIONS }, "en").title).toBe("Porte du hall");
   });
 
+  it("carries the type of each question, so that an approval question is read as one, in the language chosen", () => {
+    const approval = {
+      ...poll,
+      questions: [
+        { id: "q1", type: "multiple", prompt: "Quelle couleur?", options: poll.options },
+        { id: "q2", type: "multiple", prompt: "Quelles salles?", options: [{ id: "o1", label: "Hall" }, { id: "o2", label: "Jardin" }] },
+      ],
+      translations: { ...poll.translations, questions: { q2: { question: { fr: "Quelles salles?", en: "Which rooms?" }, options: [{ fr: "Hall", en: "Hall" }, { fr: "Jardin", en: "Garden" }] } } },
+    };
+    const en = localize(approval, "en").questions;
+    expect(en.map((q) => [q.id, q.type, q.prompt])).toEqual([["q1", "multiple", "Which colour?"], ["q2", "multiple", "Which rooms?"]]);
+    expect(en.map((q) => q.options.map((o) => o.label))).toEqual([["Green", "Blue"], ["Hall", "Garden"]]);
+    expect(missingTexts({ ...approval.translations, languages: ["fr", "en"] }, 2, [{ id: "q2", optionCount: 2 }])).toEqual([]);
+    expect(missingTexts({ ...approval.translations, languages: ["fr", "en"] }, 2, [{ id: "q2", optionCount: 3 }])).toEqual(["q2.option3:fr", "q2.option3:en"]);
+  });
+
   it("lists what is missing in each offered language", () => {
     expect(missingTexts(poll.translations, 2)).toEqual([]);
     const gaps = missingTexts({ ...poll.translations, title: { fr: "x", en: " " }, question: { fr: "q", en: "" }, options: [{ fr: "a", en: "" }, { fr: "b", en: "c" }] }, 2);

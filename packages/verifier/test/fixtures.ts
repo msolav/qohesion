@@ -23,11 +23,15 @@ export interface Ledger {
 
 export interface Fixture {
   ledger: Ledger;
-  results: { status: string; turnout: number; counts: Record<string, number>; questions: { id: string; counts: Record<string, number> }[] };
+  results: { status: string; turnout: number; ballots?: number; counts: Record<string, number>; questions: { id: string; counts: Record<string, number>; blank?: number }[] };
 }
 
-/** `choices` are option ids (one question) or records from question id to option id (several). */
-export function buildFixture(choices: (string | Record<string, string>)[], options: { sealed?: boolean; publishKey?: boolean; poll?: string; replaced?: number[] } = {}): Fixture {
+/**
+ * `choices` are option ids (one question) or records from question id to answer (several). An approval question (named in
+ * `approval`) answers with the approved ids joined by commas, empty for none, and its results carry the ballots that approve
+ * none and the ballots counted, as the application publishes them. `block` is the size of the sealed block of the poll.
+ */
+export function buildFixture(choices: (string | Record<string, string>)[], options: { sealed?: boolean; publishKey?: boolean; poll?: string; replaced?: number[]; approval?: string[]; block?: number } = {}): Fixture {
   const poll = options.poll ?? "poll-123";
   const sealed = options.sealed ?? true;
   const keys = generateCountingKeys();
@@ -35,7 +39,7 @@ export function buildFixture(choices: (string | Record<string, string>)[], optio
     const multi = typeof choice !== "string";
     const plain = multi ? JSON.stringify(choice) : choice;
     const entry = sealed
-      ? JSON.stringify({ v: multi ? 2 : 1, poll, seq, sealed: seal(keys.publicKey, plain) })
+      ? JSON.stringify({ v: multi ? 2 : 1, poll, seq, sealed: seal(keys.publicKey, plain, options.block) })
       : multi
         ? JSON.stringify({ v: 2, poll, seq, answers: choice, nonce: `n${seq}` })
         : JSON.stringify({ v: 1, poll, seq, choice, nonce: `n${seq}` });
@@ -50,18 +54,27 @@ export function buildFixture(choices: (string | Record<string, string>)[], optio
   for (const r of raw) log.append(r.bytes);
 
   const questions: Record<string, Record<string, number>> = {};
+  const approval = new Set(options.approval ?? []);
+  const blanks: Record<string, number> = {};
   for (const [i, choice] of choices.entries()) {
     if (replacedSet.has(i)) continue;
     for (const [q, o] of Object.entries(typeof choice === "string" ? { q1: choice } : choice)) {
       questions[q] ??= {};
-      questions[q][o] = (questions[q][o] ?? 0) + 1;
+      if (!approval.has(q)) {
+        questions[q][o] = (questions[q][o] ?? 0) + 1;
+        continue;
+      }
+      const approved = o === "" ? [] : o.split(",");
+      if (approved.length === 0) blanks[q] = (blanks[q] ?? 0) + 1;
+      for (const option of approved) questions[q][option] = (questions[q][option] ?? 0) + 1;
     }
   }
   const results: Fixture["results"] = {
     status: "closed",
     turnout: choices.length - replacedSet.size,
+    ...(approval.size > 0 ? { ballots: choices.length - replacedSet.size } : {}),
     counts: questions["q1"] ?? {},
-    questions: Object.entries(questions).map(([id, counts]) => ({ id, counts })),
+    questions: Object.entries(questions).map(([id, counts]) => ({ id, counts, ...(approval.has(id) ? { blank: blanks[id] ?? 0 } : {}) })),
   };
   return {
     ledger: {

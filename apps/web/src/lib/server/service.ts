@@ -12,7 +12,9 @@ import { DatabaseSync } from "node:sqlite";
 import { defineForm, validateForm, type Form } from "@qohesion/engine";
 import { MerkleLog, hashLeaf, receiptCode, toHex, normalizeReceiptCode, verifyInclusion } from "@qohesion/ledger";
 import { addressFingerprint, applyEvent, checkAddress, freezeRoll, parseAddress, type MemberStatus } from "@qohesion/roll";
-import { generateCountingKeyBytes, generateCountingKeys, keyFromInput, keyMatches, open as openSealed, seal, shareSecret, formatCountingKey } from "./seal.js";
+import { generateCountingKeyBytes, generateCountingKeys, keyFromInput, keyMatches, open as openSealed, seal, shareSecret, formatCountingKey, blockSizeFor, textLimit } from "./seal.js";
+import type { QuestionType } from "../methods.js";
+import { approvedIds, storedApproval } from "../ticks.js";
 import { isColorId, isIconId } from "../option-style.js";
 import { DEFAULT_THEME, isTheme, type Theme } from "../theme.js";
 import { isAutoReminder, mayWrite, reminderDue, writeAgainAt, type AutoReminder } from "../auto-reminder.js";
@@ -49,7 +51,27 @@ const sha256hex = (text: string): string => createHash("sha256").update(text).di
 
 export type ThemeName = Theme;
 export type Locale = "fr" | "en";
-export type PollKind = "yes-no" | "choice";
+export type PollKind = "yes-no" | "choice" | "multiple";
+
+/** The type of the question a poll's kind gives its first question. `multiple` is approval voting (ADR 0011). */
+const typeOfKind = (kind: PollKind): QuestionType => (kind === "choice" ? "single" : kind === "multiple" ? "multiple" : "yes-no");
+const kindOfType = (type: QuestionType | undefined): PollKind => (type === "single" ? "choice" : type === "multiple" ? "multiple" : "yes-no");
+/** Whether a ballot of these questions is stored as a record from question id to answer. One question of a counting type keeps the bare option id. */
+const usesAnswerMap = (questions: readonly { readonly type: QuestionType }[]): boolean => questions.length > 1 || questions[0]?.type === "multiple";
+/** The longest text a ballot of these questions can be, which sets the size of the block a sealed ballot is padded to. */
+function longestAnswer(questions: readonly { readonly id: string; readonly type: QuestionType; readonly options: readonly { readonly id: string }[] }[]): number {
+  if (!usesAnswerMap(questions)) return Math.max(0, ...(questions[0]?.options ?? []).map((o) => o.id.length));
+  let total = 2 + Math.max(0, questions.length - 1);
+  for (const q of questions) {
+    const ids = q.options.map((o) => o.id.length);
+    // A key and its quotes, a colon and the quotes of the value, then the longest answer: for approval every option with its commas.
+    const answer = q.type === "multiple" ? ids.reduce((a, b) => a + b, 0) + Math.max(0, ids.length - 1) : q.type === "yes-no" ? 7 : Math.max(0, ...ids);
+    total += q.id.length + 5 + answer;
+  }
+  return total;
+}
+/** The size of the block that every sealed ballot of the poll is padded to. */
+export const sealedBlockOf = (questions: readonly { readonly id: string; readonly type: QuestionType; readonly options: readonly { readonly id: string }[] }[]): number => blockSizeFor(longestAnswer(questions));
 
 /** How a poll was approved, kept with the poll and shown to voters (ADR 0009). */
 export interface PollApproval {
@@ -134,14 +156,14 @@ export interface KeyInfo {
 /** A question of a poll. A poll of one question keeps it in the poll's own fields; with several they sit in `questions` (ADR 0010). */
 export interface PollQuestion {
   readonly id: string;
-  readonly type: "single" | "yes-no";
+  readonly type: QuestionType;
   readonly prompt: string;
   readonly options: readonly PollOption[];
 }
 
 /** A question after the first, as an administrator enters it. */
 export interface ExtraQuestionInput {
-  readonly type: "single" | "yes-no";
+  readonly type: QuestionType;
   readonly prompt: string;
   readonly options: readonly OptionInput[];
 }
@@ -316,12 +338,24 @@ export type Result<T> = Done<T> | Problem;
 const ok = <T>(value: T): Done<T> => ({ ok: true, value });
 const problem = (error: string, question?: string): Problem => (question === undefined ? { ok: false, error } : { ok: false, error, question });
 
+/**
+ * The count of one question. For an approval question, `counts` holds the ballots that approve each option, and `blank`
+ * the ballots that approve none; the two are not a split of the ballots, since one ballot approves several options.
+ */
+export interface QuestionCounts {
+  readonly id: string;
+  readonly counts: Readonly<Record<string, number>>;
+  readonly blank?: number;
+}
+
 export interface Totals {
   readonly turnout: number;
+  /** Ballots that count: one for each member, the last when a vote can be changed. The share of an approval is of these. */
+  readonly ballots: number;
   /** The counts of question 1. */
   readonly counts: Readonly<Record<string, number>>;
   /** The counts of every question. */
-  readonly questions: readonly { readonly id: string; readonly counts: Readonly<Record<string, number>> }[];
+  readonly questions: readonly QuestionCounts[];
 }
 
 export interface ResultsView {
@@ -334,7 +368,9 @@ export interface ResultsView {
   readonly turnout: number | null;
   readonly counts: Readonly<Record<string, number>> | null;
   /** The counts of every question, to those who see the totals. */
-  readonly questions: readonly { readonly id: string; readonly counts: Readonly<Record<string, number>> }[] | null;
+  readonly questions: readonly QuestionCounts[] | null;
+  /** The ballots that count, to those who see the totals. */
+  readonly ballots: number | null;
   readonly rollCount: number | null;
   /** For a named poll, who gave which answer, to those who see the totals; null otherwise. */
   readonly answers: readonly { readonly who: string; readonly choice: string; readonly answers: Readonly<Record<string, string>> }[] | null;
@@ -692,8 +728,8 @@ export class Service {
       timing: poll.timing, audience: poll.audience, theme: poll.theme, opensAt: poll.opensAt, closesAt: poll.closesAt, rules: poll.rules,
       allowChange: poll.allowChange, encrypted: poll.encrypted, markFill: poll.markFill, anonymity: poll.anonymity, publishCount: poll.publishCount,
       lockCancel: poll.lockCancel, keyThreshold: poll.keyThreshold, paged: poll.paged, lateRoll: poll.lateRoll, autoReminder: poll.autoReminder,
-      // Added only for several questions, so that the digest of a poll of one question does not change.
-      ...(poll.questions.length > 1 ? { questions: poll.questions } : {}),
+      // Added only for several questions or an approval question, so that the digest of a poll of one counting question does not change.
+      ...(poll.questions.length > 1 || poll.questions.some((q) => q.type === "multiple") ? { questions: poll.questions } : {}),
       // Likewise, only when set, so that polls made before it keep their digest.
       ...(poll.disclosure ? { disclosure: digestOfDisclosure(poll.disclosure) } : {}),
       // The two settings of what is shown of the count: only when on.
@@ -1011,7 +1047,7 @@ export class Service {
         // An unreadable list falls back to the poll's own fields.
       }
     }
-    return [{ id: "q1", type: r["kind"] === "choice" ? "single" : "yes-no", prompt: String(r["question"] ?? ""), options: JSON.parse(String(r["options"])) as PollOption[] }];
+    return [{ id: "q1", type: r["kind"] === "choice" ? "single" : r["kind"] === "multiple" ? "multiple" : "yes-no", prompt: String(r["question"] ?? ""), options: JSON.parse(String(r["options"])) as PollOption[] }];
   }
 
   #poll(r: Row): Poll {
@@ -1024,7 +1060,7 @@ export class Service {
       title: String(r["title"]),
       question: first?.prompt ?? "",
       description: String(r["description"]),
-      kind: first?.type === "single" ? "choice" : "yes-no",
+      kind: kindOfType(first?.type),
       options: first?.options ?? [],
       questions,
       status: r["status"] === "open" ? "open" : r["status"] === "closed" ? "closed" : r["status"] === "scheduled" ? "scheduled" : r["status"] === "cancelled" ? "cancelled" : "draft",
@@ -1133,8 +1169,8 @@ export class Service {
     if (input.keyThreshold > 1 && !input.encrypted) return "invalid_threshold";
     const languages = cleanLanguages(input.translations.languages);
     if (languages.length > 1 || input.translations.languages.length !== languages.length) {
-      const optionCount = input.kind === "choice" ? input.options.filter((o) => o.label.trim().length > 0).length : 0;
-      const extra = (input.extraQuestions ?? []).map((q, i) => ({ id: `q${i + 2}`, optionCount: q.type === "single" ? q.options.filter((o) => o.label.trim().length > 0).length : 0 }));
+      const optionCount = input.kind !== "yes-no" ? input.options.filter((o) => o.label.trim().length > 0).length : 0;
+      const extra = (input.extraQuestions ?? []).map((q, i) => ({ id: `q${i + 2}`, optionCount: q.type !== "yes-no" ? q.options.filter((o) => o.label.trim().length > 0).length : 0 }));
       if (missingTexts({ ...input.translations, languages }, optionCount, extra).length > 0) return "translation_missing";
     }
     const closes = Date.parse(input.closesAt);
@@ -1150,24 +1186,26 @@ export class Service {
     const extras = input.extraQuestions ?? [];
     // A threshold rule reads the totals of one question. With several, the rule would apply to the first one in silence.
     if (extras.length > 0 && input.rules.threshold !== null) return "rules_need_one_question";
+    // With approval, an option that reaches a share of the roll can still be passed by another before the close, so a threshold would end the poll without settling who leads. It is refused, not ignored. (With several questions the refusal above comes first.)
+    if (input.rules.threshold !== null && input.kind === "multiple") return "rules_not_for_approval";
     if (1 + extras.length > MAX_QUESTIONS) return "questions_too_many";
-    const first = this.#optionsProblem(input.kind === "choice" ? "single" : "yes-no", input.options);
+    const first = this.#optionsProblem(typeOfKind(input.kind), input.options);
     if (first) return first;
-    let total = input.kind === "choice" ? input.options.filter((o) => o.label.trim().length > 0).length : 3;
+    let total = input.kind !== "yes-no" ? input.options.filter((o) => o.label.trim().length > 0).length : 3;
     for (const q of extras) {
       if (q.prompt.trim().length === 0) return "question_required";
       if (q.prompt.length > 300) return "question_too_long";
       const problemWith = this.#optionsProblem(q.type, q.options);
       if (problemWith) return problemWith;
-      total += q.type === "single" ? q.options.filter((o) => o.label.trim().length > 0).length : 3;
+      total += q.type !== "yes-no" ? q.options.filter((o) => o.label.trim().length > 0).length : 3;
     }
     if (total > MAX_OPTIONS_TOTAL) return "options_too_many_total";
     return null;
   }
 
   /** The checks on the options of one question. A yes-no question has fixed options and nothing to check. */
-  #optionsProblem(type: "single" | "yes-no", options: readonly OptionInput[]): string | null {
-    if (type !== "single") return null;
+  #optionsProblem(type: QuestionType, options: readonly OptionInput[]): string | null {
+    if (type === "yes-no") return null;
     const labels = options.map((o) => o.label.trim()).filter((o) => o.length > 0);
     if (labels.length < 2) return "options_too_few";
     if (labels.length > MAX_OPTIONS) return "options_too_many";
@@ -1178,10 +1216,10 @@ export class Service {
   }
 
   #optionsOf(input: PollInput): PollOption[] {
-    return this.#buildOptions(input.kind === "choice" ? "single" : "yes-no", input.options);
+    return this.#buildOptions(typeOfKind(input.kind), input.options);
   }
 
-  #buildOptions(type: "single" | "yes-no", options: readonly OptionInput[]): PollOption[] {
+  #buildOptions(type: QuestionType, options: readonly OptionInput[]): PollOption[] {
     if (type === "yes-no") return [{ id: "for", label: null }, { id: "against", label: null }, { id: "abstain", label: null }];
     return options
       .filter((o) => o.label.trim().length > 0)
@@ -1191,16 +1229,17 @@ export class Service {
   /**
    * The one writer of the question data (ADR 0010). With one question the poll's own columns hold it and `questions` stays
    * empty. With several, `questions` holds them all and the `options` column is left empty, so that a build that does not
-   * know them finds a question with no options and refuses every ballot on it.
+   * know them finds a question with no options and refuses every ballot on it. An approval question always goes to
+   * `questions`, even alone, for the same reason: an older build would read it as a single choice and count it wrongly.
    */
   #writeQuestions(pollId: string, input: PollInput): void {
     const extras = input.extraQuestions ?? [];
-    if (extras.length === 0) {
+    if (extras.length === 0 && input.kind !== "multiple") {
       this.#run("UPDATE polls SET questions = NULL, options = ? WHERE id = ?", JSON.stringify(this.#optionsOf(input)), pollId);
       return;
     }
     const list: PollQuestion[] = [
-      { id: "q1", type: input.kind === "choice" ? "single" : "yes-no", prompt: input.question.trim(), options: this.#optionsOf(input) },
+      { id: "q1", type: typeOfKind(input.kind), prompt: input.question.trim(), options: this.#optionsOf(input) },
       ...extras.map((q, i): PollQuestion => ({ id: `q${i + 2}`, type: q.type, prompt: q.prompt.trim(), options: this.#buildOptions(q.type, q.options) })),
     ];
     this.#run("UPDATE polls SET questions = ?, options = '[]' WHERE id = ?", JSON.stringify(list), pollId);
@@ -1808,16 +1847,23 @@ export class Service {
       steps: poll.questions.map((q) => ({
         id: `s_${q.id}`,
         title: { en: poll.title },
-        questions: [{ id: q.id, type: "single" as const, required: true, label: { en: q.prompt || poll.title }, options: q.options.map((o) => ({ id: o.id, label: { en: o.label ?? o.id } })) }],
+        // An approval question may be answered with no option at all, so the engine does not require one; casting still asks for the answer to be given (see castBallot).
+        questions: [
+          q.type === "multiple"
+            ? { id: q.id, type: "multiple" as const, required: false, label: { en: q.prompt || poll.title }, options: q.options.map((o) => ({ id: o.id, label: { en: o.label ?? o.id } })) }
+            : { id: q.id, type: "single" as const, required: true, label: { en: q.prompt || poll.title }, options: q.options.map((o) => ({ id: o.id, label: { en: o.label ?? o.id } })) },
+        ],
       })),
     });
   }
 
   /**
    * Records a ballot. `given` is the answer of a poll of one question as a bare option id, or a record from question id to
-   * option id: every question must be answered, and a key that is not a question of the poll is refused.
+   * answer: every question must be answered, and a key that is not a question of the poll is refused. The answer to an
+   * approval question is a list of option ids (or the same ids joined by commas); an empty list approves no option, and
+   * leaving the question out is not an answer.
    */
-  castBallot(token: string, given: string | Readonly<Record<string, string>> | undefined, identity?: { readonly name?: string; readonly reference?: string }): Result<{ receipt: string }> {
+  castBallot(token: string, given: string | Readonly<Record<string, string | readonly string[]>> | undefined, identity?: { readonly name?: string; readonly reference?: string }): Result<{ receipt: string }> {
     return this.#transaction((): Result<{ receipt: string }> => {
       const link = this.byToken(token);
       if (!link) return problem("unknown_link");
@@ -1825,20 +1871,34 @@ export class Service {
       if (poll.status !== "open") return problem(poll.status === "closed" ? "closed" : poll.status === "cancelled" ? "cancelled" : "not_open");
       const ids = poll.questions.map((q) => q.id);
       // The record that is checked is built from the poll's own question ids, so extra keys cannot enlarge a sealed ballot.
-      let answers: Record<string, string>;
+      let answers: Record<string, string | readonly string[]>;
       if (typeof given === "string") {
         if (ids.length !== 1) return problem("answers_incomplete");
         answers = { q1: given };
       } else {
         answers = {};
         for (const key of Object.keys(given ?? {})) {
-          if (!ids.includes(key)) return problem("unknown_question", key);
-          const value = (given as Record<string, unknown>)[key];
-          if (typeof value !== "string") return problem("invalid_type", key);
-          answers[key] = value;
+          const question = poll.questions.find((q) => q.id === key);
+          if (!question) return problem("unknown_question", key);
+          const value: unknown = (given as Record<string, unknown>)[key];
+          const list = question.type === "multiple" && Array.isArray(value) && value.every((v) => typeof v === "string");
+          if (typeof value !== "string" && !list) return problem("invalid_type", key);
+          answers[key] = value as string | readonly string[];
         }
       }
-      const checked = validateForm(Service.form(poll), answers);
+      // What the engine checks. An approval answer is a list of ids; a question that is left out is not answered, whatever its type.
+      const asked: Record<string, string | readonly string[]> = {};
+      for (const q of poll.questions) {
+        const value = answers[q.id];
+        if (q.type !== "multiple") {
+          if (value !== undefined) asked[q.id] = value;
+        } else if (value === undefined) {
+          return problem("approval_unanswered", ids.length > 1 ? q.id : undefined);
+        } else {
+          asked[q.id] = typeof value === "string" ? approvedIds(value) : value;
+        }
+      }
+      const checked = validateForm(Service.form(poll), asked);
       if (!checked.ok) {
         const failed = ids.find((id) => (checked.errors[id]?.length ?? 0) > 0) ?? ids[0];
         return problem(checked.errors[failed ?? ""]?.[0]?.code ?? "invalid_type", ids.length > 1 ? failed : undefined);
@@ -1848,10 +1908,16 @@ export class Service {
       if (who.name.length > 120 || who.reference.length > 120) return problem("identity_too_long");
       if (poll.collect.name === "required" && who.name === "") return problem("identity_name_required");
       if (poll.collect.reference === "required" && who.reference === "") return problem("identity_reference_required");
-      // What is stored: the bare option id for one question, the answers in question order for several.
-      const choice = ids.length === 1 ? (answers["q1"] ?? "") : JSON.stringify(Object.fromEntries(ids.map((id) => [id, answers[id] ?? ""])));
-      // A sealed ballot is padded to a fixed block; the limits on questions keep every ballot within it.
-      if (poll.encrypted && Buffer.byteLength(choice) > 254) return problem("ballot_too_large");
+      // What is stored: the bare option id for one question that is not approval, else the answers in question order. An approval answer is stored in the order of the options.
+      const stored = (q: PollQuestion): string => {
+        const value = answers[q.id] ?? "";
+        return q.type === "multiple" ? (storedApproval(typeof value === "string" ? approvedIds(value) : value, q.options) ?? "") : String(value);
+      };
+      const mapped = usesAnswerMap(poll.questions);
+      const choice = mapped ? JSON.stringify(Object.fromEntries(poll.questions.map((q) => [q.id, stored(q)]))) : stored(poll.questions[0] as PollQuestion);
+      // A sealed ballot is padded to a block whose size is set by the poll, so that no answer is longer than another; the poll's own limits keep every ballot within it.
+      const block = sealedBlockOf(poll.questions);
+      if (poll.encrypted && Buffer.byteLength(choice) > textLimit(block)) return problem("ballot_too_large");
 
       // A personal link is the member's proof of the address, so opening it registers and confirms the entry (one-step informal poll).
       const row = this.#one("SELECT id, status, fingerprint FROM roll WHERE token_hash = ?", sha256hex(normalizeToken(token)));
@@ -1876,8 +1942,8 @@ export class Service {
       // A sealed ballot is encrypted before it is stored: the table keeps no readable choice until the count.
       const publicKey = poll.encrypted ? String(this.#one("SELECT public_key FROM polls WHERE id = ?", poll.id)?.["public_key"] ?? "") : "";
       const entry = poll.encrypted
-        ? JSON.stringify({ v: ids.length === 1 ? 1 : 2, poll: poll.id, sealed: seal(publicKey, choice) })
-        : ids.length === 1
+        ? JSON.stringify({ v: mapped ? 2 : 1, poll: poll.id, sealed: seal(publicKey, choice, block) })
+        : !mapped
           ? JSON.stringify({ v: 1, poll: poll.id, choice, nonce: randomBytes(12).toString("base64url") })
           : JSON.stringify({ v: 2, poll: poll.id, answers: JSON.parse(choice) as Record<string, string>, nonce: randomBytes(12).toString("base64url") });
       // Only a poll that lets members change their vote ties a ballot to a pseudonym of its voter, so that the count can keep
@@ -1896,8 +1962,8 @@ export class Service {
     if (r.afterVotes === null && r.turnoutPercent === null && r.threshold === null) return;
     const totals = this.#totals(poll);
     const rollSize = Number(this.#one("SELECT COUNT(*) AS n FROM roll WHERE poll_id = ?", poll.id)?.["n"] ?? 0);
-    // A threshold reads one question's totals, and a poll of several refuses one (ADR 0010); counts are withheld as a second guard.
-    const reason = closeReason(r, { rollSize, voters: totals.turnout, counts: poll.encrypted || poll.questions.length > 1 ? null : totals.counts });
+    // A threshold reads one question's totals, and a poll of several questions or an approval question refuses one (ADR 0010, ADR 0011); counts are withheld as a second guard.
+    const reason = closeReason(r, { rollSize, voters: totals.turnout, counts: poll.encrypted || usesAnswerMap(poll.questions) ? null : totals.counts });
     if (!reason) return;
     this.#run("UPDATE polls SET status = 'closed', closed_at = ?, counted = ? WHERE id = ?", this.#iso(), poll.encrypted ? 0 : 1, poll.id);
     this.#log(poll.id, who, "closed_auto", reason);
@@ -1906,19 +1972,24 @@ export class Service {
   // ---- Results ----
 
   /**
-   * The stored choice for what a sealed ballot held once opened: a bare option id for a poll of one question, or the
-   * answers as JSON for several. Null when it does not match the poll: the count then fails as a whole.
+   * The stored choice for what a sealed ballot held once opened: a bare option id for a poll of one question that is not
+   * approval, or the answers as JSON. Null when it does not match the poll: the count then fails as a whole.
    */
   #readAnswers(poll: Poll, plain: string): string | null {
     const ids = poll.questions.map((q) => q.id);
     if (!plain.startsWith("{")) {
-      return ids.length === 1 && poll.options.some((o) => o.id === plain) ? plain : null;
+      return !usesAnswerMap(poll.questions) && poll.options.some((o) => o.id === plain) ? plain : null;
     }
     try {
       const raw = JSON.parse(plain) as Record<string, unknown>;
       const keys = Object.keys(raw);
       if (keys.length !== ids.length || !ids.every((id) => keys.includes(id))) return null;
-      for (const q of poll.questions) if (typeof raw[q.id] !== "string" || !q.options.some((o) => o.id === raw[q.id])) return null;
+      for (const q of poll.questions) {
+        const value = raw[q.id];
+        if (typeof value !== "string") return null;
+        // An approval answer must be written as the ballot writes it: known ids, none twice, in the order of the options.
+        if (q.type === "multiple" ? storedApproval(approvedIds(value), q.options) !== value : !q.options.some((o) => o.id === value)) return null;
+      }
       return JSON.stringify(Object.fromEntries(ids.map((id) => [id, raw[id]])));
     } catch {
       return null;
@@ -1927,7 +1998,7 @@ export class Service {
 
   /** The answers of one stored choice, by question id. */
   #answersOf(poll: Poll, choice: string): Record<string, string> {
-    if (poll.questions.length === 1) return { q1: choice };
+    if (!usesAnswerMap(poll.questions)) return { q1: choice };
     try {
       return JSON.parse(choice) as Record<string, string>;
     } catch {
@@ -1939,22 +2010,35 @@ export class Service {
     const counts: Record<string, number> = {};
     for (const o of poll.options) counts[o.id] = 0;
     const perQuestion = new Map<string, Record<string, number>>(poll.questions.map((q) => [q.id, Object.fromEntries(q.options.map((o) => [o.id, 0]))]));
+    const blank = new Map<string, number>(poll.questions.filter((q) => q.type === "multiple").map((q) => [q.id, 0]));
+    const typeOf = new Map(poll.questions.map((q) => [q.id, q.type]));
     // Turnout is the number of members who voted: with changes allowed, several ballots can belong to one member.
     const turnout = poll.allowChange
       ? Number(this.#one("SELECT COUNT(DISTINCT voter_tag) AS n FROM ballots WHERE poll_id = ?", poll.id)?.["n"] ?? 0)
       : Number(this.#one("SELECT COUNT(*) AS n FROM ballots WHERE poll_id = ?", poll.id)?.["n"] ?? 0);
+    let ballots = 0;
     for (const r of this.#all("SELECT choice, COUNT(*) AS n FROM ballots WHERE poll_id = ? AND superseded = 0 GROUP BY choice", poll.id)) {
       // Sealed ballots have no readable choice until they are counted.
       const choice = String(r["choice"]);
       if (choice === "") continue;
-      for (const [id, option] of Object.entries(this.#answersOf(poll, choice))) {
+      const n = Number(r["n"]);
+      ballots += n;
+      for (const [id, answer] of Object.entries(this.#answersOf(poll, choice))) {
         const own = perQuestion.get(id);
-        if (own && option in own) own[option] = (own[option] ?? 0) + Number(r["n"]);
+        if (!own) continue;
+        // A ballot adds one to every option an approval question approves, and one to the ballots that approve none.
+        if (typeOf.get(id) === "multiple") {
+          const ticked = approvedIds(answer);
+          if (ticked.length === 0) blank.set(id, (blank.get(id) ?? 0) + n);
+          for (const option of ticked) if (option in own) own[option] = (own[option] ?? 0) + n;
+        } else if (answer in own) {
+          own[answer] = (own[answer] ?? 0) + n;
+        }
       }
     }
-    const questions = poll.questions.map((q) => ({ id: q.id, counts: perQuestion.get(q.id) ?? {} }));
+    const questions = poll.questions.map((q): QuestionCounts => (q.type === "multiple" ? { id: q.id, counts: perQuestion.get(q.id) ?? {}, blank: blank.get(q.id) ?? 0 } : { id: q.id, counts: perQuestion.get(q.id) ?? {} }));
     for (const [id, n] of Object.entries(questions[0]?.counts ?? {})) counts[id] = n;
-    return { turnout, counts, questions };
+    return { turnout, ballots, counts, questions };
   }
 
   /** What a viewer may see of a poll's results, and nothing more. Every screen and the JSON address go through here. */
@@ -1973,6 +2057,7 @@ export class Service {
       turnout: access.turnout && totals ? totals.turnout : null,
       counts: access.totals && totals ? totals.counts : null,
       questions: access.totals && totals ? totals.questions : null,
+      ballots: access.totals && totals ? totals.ballots : null,
       rollCount: poll.rollCount,
       answers: access.totals && poll.anonymity === "named" ? this.#answers(poll, viewer) : null,
     };

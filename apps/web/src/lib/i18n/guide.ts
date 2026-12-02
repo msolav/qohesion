@@ -41,7 +41,7 @@ export interface GuideMessages {
     readonly openPage: string;
     readonly close: string;
     readonly receiptMail: { readonly on: string; readonly off: string; readonly onText: string; readonly offText: string; readonly tiesText: string };
-    readonly method: Readonly<Record<"yes-no" | "single", { readonly badge: string; readonly text: string }>>;
+    readonly method: Readonly<Record<"yes-no" | "single" | "multiple", { readonly badge: string; readonly text: string }>>;
     readonly methodMany: { readonly badge: string; readonly text: string };
     readonly closingPlain: string;
     readonly heldBadge: string;
@@ -135,6 +135,7 @@ const en: GuideMessages = {
     method: {
       "yes-no": { badge: "In favour, against, abstention", text: "A proposal to adopt or reject. Each participant gives one of three answers. The answer with the most ballots leads." },
       single: { badge: "One choice among several", text: "Each participant picks one option from a list. The option with the most ballots leads. A majority is not required unless a closing rule sets a threshold." },
+      multiple: { badge: "Approval voting", text: "Each participant ticks every option accepted, or none. Each option counts the ballots that approve it. The option with the most approvals leads. Each bar shows the share of ballots that approve the option, so the bars can add up to more than the whole." },
     },
     methodMany: { badge: "{n} questions", text: "The ballot has {n} questions, with one answer to each. Each question is counted on its own." },
     closingPlain: "The poll closes at the time shown. An administrator can also close it earlier.",
@@ -404,7 +405,7 @@ const en: GuideMessages = {
   },
   methods: {
     title: "Voting methods",
-    lede: "Methods from voting theory and from polling, with how each one counts and where it falls short. Two are built. The others are described so that the plan can be read and discussed.",
+    lede: "Methods from voting theory and from polling, with how each one counts and where it falls short. Three are built. The others are described so that the plan can be read and discussed.",
     contents: "Methods",
     built: "Available",
     planned: "Planned",
@@ -445,9 +446,16 @@ const en: GuideMessages = {
       },
       approval: {
         name: "Approval voting",
-        summary: "Each participant approves as many options as they accept. The option approved by the most participants wins.",
-        how: ["Each participant ticks every option they accept.", "Approvals are counted for each option.", "The option with the most approvals wins."],
-        limits: ["A ballot does not show how strongly an option is preferred. A participant who approves everyone gives no information."],
+        summary: "Each participant ticks every acceptable option, or none. The option approved by the most participants leads.",
+        how: [
+          "Each participant ticks every option accepted, or ticks None of these.",
+          "Approvals are counted for each option: a ballot adds one approval to every option ticked. A ballot that ticks none is counted as a ballot and adds no approval.",
+          "The option with the most approvals leads. Each bar shows the share of ballots that approve the option. A tie is reported as a tie.",
+        ],
+        limits: [
+          "A ballot does not show how strongly an option is preferred. A participant who approves every option gives no information.",
+          "A threshold closing rule is not offered. An option that reaches a share of the roll can still be passed by another before the close, so the poll would end without settling who leads.",
+        ],
       },
       ranked: {
         name: "Ranked choice, instant runoff",
@@ -554,6 +562,7 @@ const fr: GuideMessages = {
     method: {
       "yes-no": { badge: "Pour, contre, abstention", text: "Une proposition à adopter ou à rejeter. Chaque participant donne l’une des trois réponses. La réponse qui a le plus de bulletins est en tête." },
       single: { badge: "Un choix parmi plusieurs", text: "Chaque participant choisit une option dans une liste. L’option qui a le plus de bulletins est en tête. Une majorité n’est pas exigée, sauf si une règle de fermeture fixe un seuil." },
+      multiple: { badge: "Vote par approbation", text: "Chaque participant coche toutes les options acceptées, ou aucune. Chaque option compte les bulletins qui l’approuvent. L’option qui a le plus d’approbations est en tête. Chaque barre montre la part des bulletins qui approuvent l’option, de sorte que les barres peuvent dépasser le tout une fois additionnées." },
     },
     methodMany: { badge: "{n} questions", text: "Le bulletin compte {n} questions, avec une réponse à chacune. Chaque question est comptée séparément." },
     closingPlain: "Le scrutin ferme à l’heure indiquée. L’administration peut aussi le fermer plus tôt.",
@@ -823,7 +832,7 @@ const fr: GuideMessages = {
   },
   methods: {
     title: "Modes de scrutin",
-    lede: "Des modes issus de la théorie du vote et des sondages, avec la façon dont chacun compte et ses limites. Deux sont offerts. Les autres sont décrits pour que le plan puisse être lu et discuté.",
+    lede: "Des modes issus de la théorie du vote et des sondages, avec la façon dont chacun compte et ses limites. Trois sont offerts. Les autres sont décrits pour que le plan puisse être lu et discuté.",
     contents: "Modes",
     built: "Offert",
     planned: "Prévu",
@@ -864,9 +873,16 @@ const fr: GuideMessages = {
       },
       approval: {
         name: "Vote par approbation",
-        summary: "Chaque participant approuve autant d’options qu’il en accepte. L’option approuvée par le plus de participants l’emporte.",
-        how: ["Chaque participant coche toutes les options qu’il accepte.", "Les approbations sont comptées pour chaque option.", "L’option qui a le plus d’approbations l’emporte."],
-        limits: ["Un bulletin ne montre pas l’intensité d’une préférence. Un participant qui approuve toutes les options n’apporte aucune information."],
+        summary: "Chaque participant coche chaque option acceptable, ou aucune. L’option approuvée par le plus de participants est en tête.",
+        how: [
+          "Chaque participant coche toutes les options acceptées, ou coche Aucune de ces options.",
+          "Les approbations sont comptées pour chaque option: un bulletin ajoute une approbation à chaque option cochée. Un bulletin qui n’en coche aucune est compté comme bulletin et n’ajoute aucune approbation.",
+          "L’option qui a le plus d’approbations est en tête. Chaque barre montre la part des bulletins qui approuvent l’option. Une égalité est signalée comme telle.",
+        ],
+        limits: [
+          "Un bulletin ne montre pas l’intensité d’une préférence. Un participant qui approuve toutes les options n’apporte aucune information.",
+          "Aucune règle de fermeture par seuil n’est offerte. Une option qui atteint une part de la liste peut encore être dépassée par une autre avant la fermeture, de sorte que le scrutin se terminerait sans établir qui est en tête.",
+        ],
       },
       ranked: {
         name: "Vote préférentiel, report instantané",

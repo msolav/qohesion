@@ -1,27 +1,28 @@
 <script lang="ts">
   import { consoleMessages } from "#lib/i18n/console.js";
   import type { Locale } from "#lib/i18n/negotiate.js";
-  import { optionLabel } from "#lib/option-labels.js";
+  import { answerText } from "#lib/answer-text.js";
 
   /** The published count of a poll: the key, and every ballot with its receipt code and its choice, to add up and to check. */
   let {
     locale,
     publication,
     options,
+    questions = undefined,
     pollId,
     token = null,
   }: {
     locale: Locale;
-    publication: { countingKey: string | null; ballots: readonly { receipt: string; choice: string; replaced: boolean }[] };
+    publication: { countingKey: string | null; ballots: readonly { receipt: string; choice: string; answers: Readonly<Record<string, string>>; replaced: boolean }[] };
     options: readonly { id: string; label: string | null }[];
+    /** Every question as the reader sees it, with its type. Absent: one question made of `options`. */
+    questions?: readonly { id: string; type: string; prompt: string; options: readonly { id: string; label: string | null }[] }[] | undefined;
     pollId: string;
     token?: string | null;
   } = $props();
   const m = $derived(consoleMessages[locale]);
-  const labelOf = (id: string) => {
-    const o = options.find((x) => x.id === id);
-    return o ? optionLabel(locale, o) : id;
-  };
+  const asked = $derived(questions && questions.length > 0 ? questions : [{ id: "q1", type: "single", prompt: "", options }]);
+  const many = $derived(asked.length > 1);
 </script>
 
 <section class="cx-section" aria-labelledby="pub-h">
@@ -37,7 +38,7 @@
       <thead><tr><th scope="col">{m.results.receiptColumn}</th><th scope="col">{m.results.choiceColumn}</th></tr></thead>
       <tbody>
         {#each publication.ballots as b (b.receipt)}
-          <tr><td class="mono">{b.receipt}</td><td>{labelOf(b.choice)}{#if b.replaced} <span class="cx-help">({m.results.replaced})</span>{/if}</td></tr>
+          <tr><td class="mono">{b.receipt}</td><td>{#each asked as q, i (q.id)}{#if many}<span class="cx-help">{i + 1}. </span>{/if}{answerText(locale, q, b.answers[q.id] ?? (q.id === "q1" ? b.choice : undefined), m.voter.noneChosen)}{#if many}<br />{/if}{/each}{#if b.replaced} <span class="cx-help">({m.results.replaced})</span>{/if}</td></tr>
         {/each}
       </tbody>
     </table>

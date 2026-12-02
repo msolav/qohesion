@@ -41,8 +41,8 @@ The only network access is the fetch of the URL you give and, for an application
 | Receipt | With `--receipt`, the entry is found and its inclusion proof reaches the published root. |
 | Sealed ballots | When the counting key is published, every sealed entry opens (X25519, HKDF-SHA-256, AES-256-GCM). A ballot that was altered, or sealed to another key, fails the authentication tag. |
 | Replaced ballots | `replaced` lists receipt codes that are entries of the ledger, each once, and not all of them. SKIP when the transcript has no `replaced` list. |
-| Recount | Ballots are counted per question and option, leaving out the `replaced` ones (the number excluded is reported). |
-| Totals | The recount equals the published results, option by option. |
+| Recount | Ballots are counted per question and option, leaving out the `replaced` ones (the number excluded is reported). An answer to an approval-voting question lists the approved options, joined by commas (empty for none): each option listed gets one count, and the ballots that list none are counted apart. |
+| Totals | The recount equals the published results, option by option. When the results also give `blank` (ballots that approve no option, for approval-voting questions) and `ballots` (ballots counted), these are compared too. |
 
 The report also prints the approval block when the transcript has one (rule, approvals of eligible, date, full digest of what was approved). It is information, not a check: the tool does not know what the digest should be.
 
@@ -82,7 +82,7 @@ A check that cannot run is reported as SKIP with the reason, for example no coun
 }
 ```
 
-`entry` is the exact text that was hashed (leaf hash `SHA-256(0x00 || UTF-8 text)`). `countingKey` is `null` when the poll is not sealed or does not publish it. `approval` is `null` when none is recorded. `replaced` is the sorted list of receipt codes of ballots replaced by a later ballot of the same person. `results` has the layout of `/api/results/POLL_ID` (`questions: [{ "id": "q1", "counts": { "option": n } }]`, or `counts` for the first question), or is `null` when the viewer may not see totals. Entries of older ledgers carry a `seq` number; new ones do not.
+`entry` is the exact text that was hashed (leaf hash `SHA-256(0x00 || UTF-8 text)`). `countingKey` is `null` when the poll is not sealed or does not publish it. `approval` is `null` when none is recorded. `replaced` is the sorted list of receipt codes of ballots replaced by a later ballot of the same person. `results` has the layout of `/api/results/POLL_ID` (`questions: [{ "id": "q1", "counts": { "option": n } }]`, or `counts` for the first question; an approval-voting question adds `"blank": n`, and `ballots` gives the ballots counted), or is `null` when the viewer may not see totals. Entries of older ledgers carry a `seq` number; new ones do not. The answers of an entry are `{"q1": "o2"}` for a choice and `{"q1": "o1,o3"}` for an approval-voting question, in the order of the options, with the empty text for no option approved ([ADR 0011](../../docs/adr/0011-voting-methods.md) section 8). A sealed entry holds the same JSON, padded to a block of 256 bytes or, for a poll whose ballots are longer, a multiple of 256 bytes.
 
 ## Development
 

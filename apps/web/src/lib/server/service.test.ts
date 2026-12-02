@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { NO_RULES } from "../close-rules.js";
 import { NO_TRANSLATIONS } from "../poll-i18n.js";
-import { Service, maskAddress, type PollInput, type Session } from "./service.js";
+import { Service, maskAddress, sealedBlockOf, type PollInput, type Session } from "./service.js";
+import { seal } from "./seal.js";
 
 let now = new Date("2026-12-01T15:00:00Z");
 let service: Service;
@@ -1170,6 +1171,283 @@ describe("several questions in one poll (ADR 0010)", () => {
     expect(before).toBe(service.pollApprovalState(owner, one.id).digest);
   });
 
+});
+
+describe("approval voting (ADR 0011)", () => {
+  const approval = (over: Partial<PollInput> = {}) => input({ kind: "multiple", question: "Which days suit the meeting?", options: opts("Monday", "Tuesday", "Wednesday", "Thursday"), ...over });
+  function open(over: Partial<PollInput> = {}, addresses = "a@example.com\nb@example.com\nc@example.com\nd@example.com") {
+    const poll = must(service.createPoll(owner, approval(over)));
+    must(service.addToRoll(owner, poll.id, addresses));
+    const opened = must(service.openPoll(owner, poll.id));
+    return { poll, key: opened.countingKey ?? "", tokens: [...service.voterTokens(owner, poll.id).values()] };
+  }
+  const counts = (pollId: string) => service.resultsFor(pollId, "administrator")?.questions?.[0];
+
+  it("is a question of type multiple, with at least two options and at most twelve", () => {
+    const poll = must(service.createPoll(owner, approval()));
+    expect(poll.kind).toBe("multiple");
+    expect(poll.questions).toEqual([{ id: "q1", type: "multiple", prompt: "Which days suit the meeting?", options: expect.any(Array) }]);
+    expect(poll.options.map((o) => [o.id, o.label])).toEqual([["o1", "Monday"], ["o2", "Tuesday"], ["o3", "Wednesday"], ["o4", "Thursday"]]);
+    expect(service.createPoll(owner, approval({ options: opts("Only one") }))).toEqual({ ok: false, error: "options_too_few" });
+    expect(service.createPoll(owner, approval({ options: opts("Red", "red") }))).toEqual({ ok: false, error: "options_duplicate" });
+    expect(service.createPoll(owner, approval({ options: opts(...Array.from({ length: 13 }, (_, i) => `Option ${i + 1}`)) }))).toEqual({ ok: false, error: "options_too_many" });
+    expect(must(service.createPoll(owner, approval({ options: opts(...Array.from({ length: 12 }, (_, i) => `Option ${i + 1}`)) }))).options).toHaveLength(12);
+  });
+
+  it("is kept in the question list even alone, so that an older build refuses its ballots", () => {
+    const db = new DatabaseSync(":memory:");
+    const svc = new Service(db, { secret: new Uint8Array(32).fill(7), now: () => now });
+    const created = must(svc.createSpace({ name: "Org", locale: "en" }));
+    const session = svc.session(svc.signIn(created.key) ?? "") as Session;
+    const poll = must(svc.createPoll(session, approval()));
+    const row = db.prepare("SELECT kind, options, questions FROM polls WHERE id = ?").get(poll.id);
+    expect(row?.["options"]).toBe("[]");
+    expect(JSON.parse(String(row?.["questions"]))).toHaveLength(1);
+    // Back to a single choice: the poll's own columns hold it again.
+    must(svc.updatePoll(session, poll.id, approval({ kind: "choice" })));
+    expect(db.prepare("SELECT questions FROM polls WHERE id = ?").get(poll.id)?.["questions"]).toBeNull();
+    expect(svc.getPoll(poll.id)?.questions[0]?.type).toBe("single");
+  });
+
+  it("can be the first question or a later one, next to other types", () => {
+    const poll = must(service.createPoll(owner, input({ extraQuestions: [{ type: "multiple", prompt: "Which rooms?", options: opts("Hall", "Garden", "Roof") }, { type: "single", prompt: "Who chairs?", options: opts("Ana", "Ben") }] })));
+    expect(poll.questions.map((q) => q.type)).toEqual(["yes-no", "multiple", "single"]);
+    expect(service.createPoll(owner, input({ extraQuestions: [{ type: "multiple", prompt: "Which rooms?", options: opts("Hall") }] }))).toEqual({ ok: false, error: "options_too_few" });
+  });
+
+  it("counts each ballot once for every option it ticks, and the ballots apart", () => {
+    const { poll, tokens } = open({ timing: "live" });
+    must(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o2"] }));
+    must(service.castBallot(tokens[1] ?? "", { q1: ["o2"] }));
+    must(service.castBallot(tokens[2] ?? "", { q1: ["o2", "o3", "o4", "o1"] }));
+    const view = service.resultsFor(poll.id, "voter");
+    expect(view?.questions).toEqual([{ id: "q1", counts: { o1: 2, o2: 3, o3: 1, o4: 1 }, blank: 0 }]);
+    expect(view?.counts).toEqual({ o1: 2, o2: 3, o3: 1, o4: 1 });
+    expect(view?.ballots).toBe(3);
+    expect(view?.turnout).toBe(3);
+  });
+
+  it("allows a ballot that approves no option, counted as a ballot and as none of the options", () => {
+    const { poll, tokens } = open({ timing: "live" });
+    must(service.castBallot(tokens[0] ?? "", { q1: [] }));
+    must(service.castBallot(tokens[1] ?? "", { q1: "" }));
+    must(service.castBallot(tokens[2] ?? "", { q1: "o3" }));
+    expect(counts(poll.id)).toEqual({ id: "q1", counts: { o1: 0, o2: 0, o3: 1, o4: 0 }, blank: 2 });
+    expect(service.resultsFor(poll.id, "administrator")?.ballots).toBe(3);
+  });
+
+  it("does not take a missing answer for an approval of nothing", () => {
+    const { tokens } = open();
+    expect(service.castBallot(tokens[0] ?? "", {})).toEqual({ ok: false, error: "approval_unanswered" });
+    expect(service.castBallot(tokens[0] ?? "", undefined)).toEqual({ ok: false, error: "approval_unanswered" });
+    const many = open({ extraQuestions: [{ type: "yes-no", prompt: "Adopt?", options: [] }] }, "x@example.com");
+    expect(service.castBallot(many.tokens[0] ?? "", { q2: "for" })).toEqual({ ok: false, error: "approval_unanswered", question: "q1" });
+  });
+
+  it("refuses an option that does not exist, an option twice, a wrong type and an extra question", () => {
+    const { poll, tokens } = open();
+    expect(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o9"] })).toEqual({ ok: false, error: "unknown_option" });
+    expect(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o1"] })).toEqual({ ok: false, error: "duplicate_option" });
+    expect(service.castBallot(tokens[0] ?? "", { q1: "o1,o1" })).toEqual({ ok: false, error: "duplicate_option" });
+    expect(service.castBallot(tokens[0] ?? "", { q1: "o1, o2" })).toEqual({ ok: false, error: "unknown_option" });
+    expect(service.castBallot(tokens[0] ?? "", { q1: 3 as never })).toEqual({ ok: false, error: "invalid_type", question: "q1" });
+    expect(service.castBallot(tokens[0] ?? "", { q1: ["o1"], q2: ["o1"] })).toEqual({ ok: false, error: "unknown_question", question: "q2" });
+    // A list for a question that takes one answer is refused.
+    const mixed = open({ extraQuestions: [{ type: "single", prompt: "Who?", options: opts("Ana", "Ben") }] }, "x@example.com");
+    expect(service.castBallot(mixed.tokens[0] ?? "", { q1: ["o1"], q2: ["o1"] as never })).toEqual({ ok: false, error: "invalid_type", question: "q2" });
+    // Nothing was recorded by any of these.
+    expect(service.resultsFor(poll.id, "administrator")?.turnout).toBe(0);
+  });
+
+  it("stores the same subset as the same text, whatever the order it was given in", () => {
+    const first = open({ publishCount: true, timing: "live" }, "a@example.com\nb@example.com");
+    must(service.castBallot(first.tokens[0] ?? "", { q1: ["o3", "o1"] }));
+    must(service.castBallot(first.tokens[1] ?? "", "o1,o3"));
+    expect(counts(first.poll.id)?.counts).toEqual({ o1: 2, o2: 0, o3: 2, o4: 0 });
+    must(service.closePoll(owner, first.poll.id));
+    const entries = (service.ledgerEntries(first.poll.id, "administrator") ?? []).map((e) => JSON.parse(e.entry) as { v: number; answers: Record<string, string> });
+    expect(entries.map((e) => e.answers)).toEqual([{ q1: "o1,o3" }, { q1: "o1,o3" }]);
+    expect(entries.every((e) => e.v === 2)).toBe(true);
+  });
+
+  it("writes entries without the casting position, readable and sealed", () => {
+    for (const encrypted of [false, true]) {
+      const { poll, key, tokens } = open({ encrypted, publishCount: true });
+      must(service.castBallot(tokens[0] ?? "", { q1: ["o2"] }));
+      must(service.castBallot(tokens[1] ?? "", { q1: [] }));
+      must(service.closePoll(owner, poll.id, key));
+      for (const e of service.ledgerEntries(poll.id, "administrator") ?? []) {
+        const entry = JSON.parse(e.entry) as Record<string, unknown>;
+        expect(entry["v"]).toBe(2);
+        expect(Object.keys(entry)).not.toContain("seq");
+        expect(Object.keys(entry).sort()).toEqual(encrypted ? ["poll", "sealed", "v"] : ["answers", "nonce", "poll", "v"]);
+      }
+    }
+  });
+
+  it("lists, once published, every ballot's approved options beside its receipt, in the order of the receipts", () => {
+    const { poll, tokens } = open({ publishCount: true });
+    const receipts = [
+      must(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o4"] })).receipt,
+      must(service.castBallot(tokens[1] ?? "", { q1: [] })).receipt,
+    ];
+    must(service.closePoll(owner, poll.id));
+    const list = service.publication(poll.id, "administrator")?.ballots ?? [];
+    expect([...list.map((b) => b.receipt)].sort()).toEqual([...receipts].sort());
+    expect(list.map((b) => b.answers["q1"]).sort()).toEqual(["", "o1,o4"]);
+    expect(list.map((b) => b.receipt)).toEqual([...list.map((b) => b.receipt)].sort());
+  });
+
+  it("gives a named poll's answers as the approved options of each signatory", () => {
+    const { poll, tokens } = open({ anonymity: "named", timing: "live" });
+    must(service.castBallot(tokens[0] ?? "", { q1: ["o2", "o3"] }));
+    must(service.castBallot(tokens[1] ?? "", { q1: [] }));
+    const answers = (service.resultsFor(poll.id, "administrator")?.answers ?? []).map((a) => a.answers["q1"]).sort();
+    expect(answers).toEqual(["", "o2,o3"]);
+  });
+
+  it("seals a ballot to a block set by the poll, so that approving nothing and approving everything look alike, then counts it", () => {
+    const { poll, key, tokens } = open({ encrypted: true, publishCount: true });
+    must(service.castBallot(tokens[0] ?? "", { q1: [] }));
+    must(service.castBallot(tokens[1] ?? "", { q1: ["o1", "o2", "o3", "o4"] }));
+    must(service.castBallot(tokens[2] ?? "", { q1: ["o3"] }));
+    expect(service.resultsFor(poll.id, "administrator")?.questions).toBeNull();
+    must(service.closePoll(owner, poll.id, key));
+    expect(counts(poll.id)).toEqual({ id: "q1", counts: { o1: 1, o2: 1, o3: 2, o4: 1 }, blank: 1 });
+    const sizes = new Set((service.ledgerEntries(poll.id, "administrator") ?? []).map((e) => (JSON.parse(e.entry) as { sealed: string }).sealed.length));
+    expect(sizes.size).toBe(1);
+  });
+
+  it("uses a larger block when the largest ballot of the poll does not fit 256 bytes, the same for every ballot", () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => `Option ${i + 1}`);
+    const extraQuestions = Array.from({ length: 7 }, (_, i) => ({ type: "multiple" as const, prompt: `Which ones, ${i + 2}?`, options: opts(...twelve) }));
+    const { poll, key, tokens } = open({ encrypted: true, publishCount: true, options: opts(...twelve), extraQuestions }, "a@example.com\nb@example.com");
+    const all = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`q${i + 1}`, Array.from({ length: 12 }, (_, j) => `o${j + 1}`)]));
+    const none = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`q${i + 1}`, []]));
+    must(service.castBallot(tokens[0] ?? "", all));
+    must(service.castBallot(tokens[1] ?? "", none));
+    must(service.closePoll(owner, poll.id, key));
+    const sizes = new Set((service.ledgerEntries(poll.id, "administrator") ?? []).map((e) => Buffer.from((JSON.parse(e.entry) as { sealed: string }).sealed, "base64url").length));
+    expect(sizes.size).toBe(1);
+    // 32 bytes of key, 12 of nonce, 16 of tag, then the block: 512 bytes for a longest ballot of 369 bytes.
+    expect([...sizes][0]).toBe(60 + 512);
+    const view = service.resultsFor(poll.id, "administrator");
+    expect(view?.questions?.map((q) => q.counts["o12"])).toEqual(Array(8).fill(1));
+    expect(view?.questions?.map((q) => q.blank)).toEqual(Array(8).fill(1));
+  });
+
+  it("sizes the block from the poll's questions alone, never from an answer", () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `o${i + 1}` }));
+    const q = (n: number, type: "yes-no" | "single" | "multiple", options: number) => ({ id: `q${n}`, type, options: type === "yes-no" ? [{ id: "for" }, { id: "against" }, { id: "abstain" }] : ids(options) });
+    expect(sealedBlockOf([q(1, "yes-no", 0)])).toBe(256);
+    expect(sealedBlockOf([q(1, "single", 12)])).toBe(256);
+    expect(sealedBlockOf(Array.from({ length: 20 }, (_, i) => q(i + 1, "single", 12)))).toBe(256);
+    expect(sealedBlockOf([q(1, "multiple", 12)])).toBe(256);
+    expect(sealedBlockOf(Array.from({ length: 8 }, (_, i) => q(i + 1, "multiple", 12)))).toBe(512);
+    expect(sealedBlockOf(Array.from({ length: 20 }, (_, i) => q(i + 1, "multiple", 5)))).toBe(512);
+    // The limits of a poll (20 questions, 100 options in all) never need more than 768 bytes.
+    expect(sealedBlockOf([...Array.from({ length: 8 }, (_, i) => q(i + 1, "multiple", 12)), ...Array.from({ length: 4 }, (_, i) => q(i + 9, "multiple", 1))])).toBeLessThanOrEqual(768);
+  });
+
+  it("keeps the block of a poll without approval at 256 bytes", () => {
+    const { poll, key, tokens } = open({ kind: "yes-no", options: [], encrypted: true, publishCount: true });
+    must(service.castBallot(tokens[0] ?? "", "for"));
+    must(service.closePoll(owner, poll.id, key));
+    const entry = JSON.parse((service.ledgerEntries(poll.id, "administrator") ?? [])[0]?.entry ?? "{}") as { sealed: string };
+    expect(Buffer.from(entry.sealed, "base64url").length).toBe(60 + 256);
+  });
+
+  it("refuses to count a sealed approval ballot that was written another way, and counts none of the others", () => {
+    // A subset out of order, with an option twice, with an unknown option or as a bare id has no place in a count that compares text.
+    for (const payload of ['{"q1":"o2,o1"}', '{"q1":"o1,o1"}', '{"q1":"o9"}', '{"q1":["o1"]}', '{"q2":"o1"}', "o1", '{"q1":" o1"}']) {
+      const db = new DatabaseSync(":memory:");
+      const svc = new Service(db, { secret: new Uint8Array(32).fill(7), now: () => now });
+      const created = must(svc.createSpace({ name: "Org", locale: "en" }));
+      const session = svc.session(svc.signIn(created.key) ?? "") as Session;
+      const poll = must(svc.createPoll(session, approval({ encrypted: true })));
+      must(svc.addToRoll(session, poll.id, "a@example.com\nb@example.com"));
+      const key = must(svc.openPoll(session, poll.id)).countingKey ?? "";
+      const tokens = [...svc.voterTokens(session, poll.id).values()];
+      must(svc.castBallot(tokens[0] ?? "", { q1: ["o1"] }));
+      const publicKey = String(db.prepare("SELECT public_key FROM polls WHERE id = ?").get(poll.id)?.["public_key"]);
+      db.prepare("INSERT INTO ballots (poll_id, seq, choice, entry) VALUES (?, 5, '', ?)").run(poll.id, JSON.stringify({ v: 2, poll: poll.id, sealed: seal(publicKey, payload) }));
+      expect(svc.closePoll(session, poll.id, key), payload).toEqual({ ok: false, error: "wrong_counting_key" });
+      expect(svc.getPoll(poll.id)?.status).toBe("open");
+    }
+  });
+
+  it("keeps the last ballot of each member where votes can change, and counts it once", () => {
+    const { poll, key, tokens } = open({ encrypted: true, allowChange: true }, "a@example.com\nb@example.com");
+    must(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o2"] }));
+    must(service.castBallot(tokens[1] ?? "", { q1: ["o2"] }));
+    must(service.castBallot(tokens[0] ?? "", { q1: ["o3"] }));
+    must(service.closePoll(owner, poll.id, key));
+    expect(counts(poll.id)).toEqual({ id: "q1", counts: { o1: 0, o2: 1, o3: 1, o4: 0 }, blank: 0 });
+    expect(service.resultsFor(poll.id, "administrator")).toMatchObject({ turnout: 2, ballots: 2 });
+  });
+
+  it("counts one question of approval beside other types, each its own way", () => {
+    const { poll, tokens } = open({ kind: "yes-no", options: [], timing: "live", extraQuestions: [{ type: "multiple", prompt: "Which rooms?", options: opts("Hall", "Garden", "Roof") }, { type: "single", prompt: "Who chairs?", options: opts("Ana", "Ben") }] }, "a@example.com\nb@example.com");
+    must(service.castBallot(tokens[0] ?? "", { q1: "against", q2: ["o1", "o3"], q3: "o2" }));
+    must(service.castBallot(tokens[1] ?? "", { q1: "for", q2: ["o1", "o2"], q3: "o2" }));
+    const view = service.resultsFor(poll.id, "voter");
+    expect(view?.questions).toEqual([
+      { id: "q1", counts: { for: 1, against: 1, abstain: 0 } },
+      { id: "q2", counts: { o1: 2, o2: 1, o3: 1 }, blank: 0 },
+      { id: "q3", counts: { o1: 0, o2: 2 } },
+    ]);
+  });
+
+  it("refuses a threshold closing rule, since an option past a share can still be passed before the close", () => {
+    const rules = { ...NO_RULES, threshold: "majority" as const };
+    expect(service.createPoll(owner, approval({ rules }))).toEqual({ ok: false, error: "rules_not_for_approval" });
+    expect(service.createPoll(owner, approval({ rules: { ...NO_RULES, threshold: 60 } }))).toEqual({ ok: false, error: "rules_not_for_approval" });
+    // A draft that holds a threshold cannot become an approval poll either.
+    const draft = must(service.createPoll(owner, input({ rules })));
+    expect(service.updatePoll(owner, draft.id, approval({ rules }))).toEqual({ ok: false, error: "rules_not_for_approval" });
+    // With several questions, whatever their types, the refusal for several questions applies.
+    expect(service.createPoll(owner, input({ rules, extraQuestions: [{ type: "multiple", prompt: "Which rooms?", options: opts("Hall", "Garden") }] }))).toEqual({ ok: false, error: "rules_need_one_question" });
+  });
+
+  it("closes by the other rules: a number of members, or a share of the roll", () => {
+    const byVotes = open({ rules: { afterVotes: 2, turnoutPercent: null, threshold: null } });
+    must(service.castBallot(byVotes.tokens[0] ?? "", { q1: [] }));
+    expect(service.getPoll(byVotes.poll.id)?.status).toBe("open");
+    must(service.castBallot(byVotes.tokens[1] ?? "", { q1: ["o1"] }));
+    expect(service.getPoll(byVotes.poll.id)?.status).toBe("closed");
+    const byTurnout = open({ rules: { afterVotes: null, turnoutPercent: 50, threshold: null } });
+    must(service.castBallot(byTurnout.tokens[0] ?? "", { q1: ["o1", "o2"] }));
+    must(service.castBallot(byTurnout.tokens[1] ?? "", { q1: ["o1", "o2"] }));
+    expect(service.getPoll(byTurnout.poll.id)?.status).toBe("closed");
+  });
+
+  it("changes the digest of a draft, and restores it when the question goes back to what it was", () => {
+    const base = must(service.createPoll(owner, input({ kind: "choice", options: opts("Monday", "Tuesday") })));
+    const asChoice = service.pollApprovalState(owner, base.id).digest;
+    must(service.updatePoll(owner, base.id, input({ kind: "multiple", options: opts("Monday", "Tuesday") })));
+    expect(service.pollApprovalState(owner, base.id).digest).not.toBe(asChoice);
+    must(service.updatePoll(owner, base.id, input({ kind: "choice", options: opts("Monday", "Tuesday") })));
+    expect(service.pollApprovalState(owner, base.id).digest).toBe(asChoice);
+  });
+
+  it("erases every approval when the poll is cancelled", () => {
+    const { poll, tokens } = open();
+    must(service.castBallot(tokens[0] ?? "", { q1: ["o1"] }));
+    must(service.cancelPoll(owner, poll.id));
+    expect(service.resultsFor(poll.id, "administrator")).toBeNull();
+  });
+
+  it("gives the same totals sealed and readable", () => {
+    const run = (encrypted: boolean) => {
+      const { poll, key, tokens } = open({ encrypted });
+      must(service.castBallot(tokens[0] ?? "", { q1: ["o1", "o2"] }));
+      must(service.castBallot(tokens[1] ?? "", { q1: [] }));
+      must(service.castBallot(tokens[2] ?? "", { q1: ["o2", "o4"] }));
+      must(service.closePoll(owner, poll.id, key));
+      return service.resultsFor(poll.id, "administrator");
+    };
+    expect(run(true)).toMatchObject({ questions: run(false)?.questions, ballots: 3 });
+  });
 });
 
 describe("confirming the organization's details", () => {

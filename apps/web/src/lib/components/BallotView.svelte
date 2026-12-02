@@ -6,10 +6,13 @@
   import { DEFAULT_COLLECT, type Collect, type Disclosure } from "#lib/disclosure.js";
   import { guideMessages } from "#lib/i18n/guide.js";
   import { propertiesOf, typeOfOptions } from "#lib/properties.js";
+  import { answerText } from "#lib/answer-text.js";
+  import type { QuestionType } from "#lib/methods.js";
+  import { NONE, ticked, toggled } from "#lib/ticks.js";
   import { DEFAULT_TIME_ZONE, formatMoment } from "#lib/zoned.js";
   import type { Locale } from "#lib/i18n/negotiate.js";
   import { iconOf, iconPath } from "#lib/option-style.js";
-  import { optionLabel } from "#lib/option-labels.js";
+  import { OPTION_GLYPHS, optionLabel } from "#lib/option-labels.js";
   import type { ResultsAudience, ResultsTiming } from "#lib/results-rules.js";
 
   interface BallotOption {
@@ -20,6 +23,8 @@
   }
   interface BallotQuestion {
     readonly id: string;
+    /** How the question is answered. Absent: read from the options (the three fixed ones make a yes-no question). */
+    readonly type?: QuestionType | string;
     readonly prompt: string;
     readonly options: readonly BallotOption[];
   }
@@ -28,6 +33,8 @@
     readonly question: string;
     readonly description: string;
     readonly options: readonly BallotOption[];
+    /** The type of the first question, for a preview that has no list of questions. */
+    readonly type?: QuestionType;
     /** Every question as the member reads it. Absent in the builder preview, which shows the first question only. */
     readonly questions?: readonly BallotQuestion[];
     readonly timing: ResultsTiming;
@@ -117,18 +124,22 @@
     return fill(m.approval.factApproved, { a: a.approvals, n: a.eligible, date: when(a.at), rule: m.approval.rules[a.rule] });
   });
   const approvalCode = $derived(poll.approval ? poll.approval.digest.slice(0, 12).toUpperCase().replace(/(.{4})(?=.)/g, "$1-") : "");
-  const questions = $derived<readonly BallotQuestion[]>(poll.questions && poll.questions.length > 0 ? poll.questions : [{ id: "q1", prompt: poll.question, options: poll.options }]);
+  const questions = $derived<readonly BallotQuestion[]>(poll.questions && poll.questions.length > 0 ? poll.questions : [{ id: "q1", ...(poll.type ? { type: poll.type } : {}), prompt: poll.question, options: poll.options }]);
+  /** The type of a question: the one it carries, else the one its options give. */
+  const typeOf = (q: BallotQuestion): QuestionType => (q.type === "multiple" || q.type === "single" || q.type === "yes-no" ? q.type : typeOfOptions(q.options));
   const many = $derived(questions.length > 1);
   const current = $derived(questions.find((q) => q.id === qid) ?? questions[0]);
   const currentIndex = $derived(Math.max(0, questions.findIndex((q) => q.id === qid)));
   const labelOf = (q: BallotQuestion): string => {
+    // Approval: the options ticked, or that none is. "None of these" is kept in the page as a word, and read as an empty answer.
+    if (typeOf(q) === "multiple") return answered(q.id) ? answerText(locale, { type: "multiple", options: q.options.map((o, i) => ({ id: o.id, label: optionLabel(locale, o) || fill(m.form.optionN, { n: i + 1 }) })) }, answers[q.id] === NONE ? "" : answers[q.id], m.voter.noneChosen) : "";
     const index = q.options.findIndex((o) => o.id === answers[q.id]);
     const option = q.options[index];
     return option ? optionLabel(locale, option) || fill(m.form.optionN, { n: index + 1 }) : "";
   };
   const properties = $derived(
     propertiesOf(locale, {
-      questionTypes: questions.map((q) => typeOfOptions(q.options)),
+      questionTypes: questions.map(typeOf),
       anonymity: poll.anonymity,
       encrypted: poll.encrypted,
       timing: poll.timing,
@@ -232,14 +243,20 @@
   {#if step === "confirm"}<p class="notice-final" role="note">{m.voter.confirmFinal}</p>{/if}
 
   {#each questions as q, qi (q.id)}
+    {@const multiple = typeOf(q) === "multiple"}
     <div hidden={paged && !(step === "question" && qid === q.id)}>
       {#if !paged && qi > 0}<p class="question">{q.prompt}</p>{/if}
-      <fieldset class="choices" data-fill={poll.markFill ? "" : undefined} aria-describedby={failure && (failureQuestion === null || failureQuestion === q.id) ? "choice-error" : undefined}>
+      <fieldset class="choices" data-fill={poll.markFill ? "" : undefined} data-multi={multiple ? "" : undefined} aria-describedby={[multiple ? `tick-help-${q.id}` : "", failure && (failureQuestion === null || failureQuestion === q.id) ? "choice-error" : ""].filter((id) => id !== "").join(" ") || undefined}>
         <legend class="sr-only">{q.prompt || m.voter.legend}</legend>
+        {#if multiple}<p class="receipt tick-help" id="tick-help-{q.id}">{m.voter.tickHelp}</p>{/if}
         {#each q.options as option, i (option.id)}
           {@const icon = iconOf(option)}
           <div class="choice" data-color={option.color ?? undefined} data-icon={option.icon ? option.icon : undefined}>
-            <input type="radio" name="a_{q.id}" id="a_{q.id}_{option.id}" value={option.id} bind:group={answers[q.id]} form={preview ? "preview-detached" : undefined} />
+            {#if multiple}
+              <input type="checkbox" name="a_{q.id}" id="a_{q.id}_{option.id}" value={option.id} checked={ticked(answers[q.id]).includes(option.id)} onchange={(e) => { answers[q.id] = toggled(answers[q.id], q.options, option.id, e.currentTarget.checked); }} form={preview ? "preview-detached" : undefined} />
+            {:else}
+              <input type="radio" name="a_{q.id}" id="a_{q.id}_{option.id}" value={option.id} bind:group={answers[q.id]} form={preview ? "preview-detached" : undefined} />
+            {/if}
             <label for="a_{q.id}_{option.id}">
               <span class="mark" aria-hidden="true">
                 <svg viewBox="0 0 16 16" width="14" height="14" focusable="false"><path d={iconPath(icon) ?? check} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -248,6 +265,16 @@
             </label>
           </div>
         {/each}
+        {#if multiple}
+          <!-- Approving no option is a ballot of its own, so it is ticked on purpose. Ticking it clears the options, and ticking an option clears it. -->
+          <div class="choice none">
+            <input type="checkbox" name="n_{q.id}" id="n_{q.id}" value="1" checked={answers[q.id] === NONE} onchange={(e) => { answers[q.id] = e.currentTarget.checked ? NONE : ""; }} form={preview ? "preview-detached" : undefined} />
+            <label for="n_{q.id}">
+              <span class="mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" focusable="false"><path d={OPTION_GLYPHS["abstain"]} fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+              <span>{m.voter.noneOption}</span>
+            </label>
+          </div>
+        {/if}
       </fieldset>
     </div>
   {/each}

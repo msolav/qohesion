@@ -32,13 +32,28 @@ export const actions: Actions = {
     if (!isTestEdition()) error(404, "Not found");
     const data = await request.formData().catch(() => undefined);
     if (data?.get("intent") === "receipt") return receiptMail(params.token, String(data.get("receipt") ?? ""), locals.locale, url.origin);
-    // One value for each question, in a field named a_<question id>. Several values for one question are refused for it.
-    const answers: Record<string, string> = {};
+    // One value for each question, in a field named a_<question id>. Several values for one question are refused for it, except
+    // for an approval question, where each value is an option ticked. "None of these" is the field n_<question id>: approving no
+    // option is an answer, and it is not sent together with an option.
+    const types = new Map(service().byToken(params.token)?.poll.questions.map((q) => [q.id, q.type]) ?? []);
+    const answers: Record<string, string | string[]> = {};
     for (const key of new Set(data ? [...data.keys()] : [])) {
       if (!key.startsWith("a_")) continue;
       const values = data?.getAll(key) ?? [];
-      if (values.length !== 1 || typeof values[0] !== "string") return fail(400, { error: "invalid_type", question: key.slice(2) });
-      answers[key.slice(2)] = values[0];
+      const id = key.slice(2);
+      if (types.get(id) === "multiple") {
+        if (values.some((v) => typeof v !== "string")) return fail(400, { error: "invalid_type", question: id });
+        answers[id] = (values as string[]).filter((v) => v !== "");
+        continue;
+      }
+      if (values.length !== 1 || typeof values[0] !== "string") return fail(400, { error: "invalid_type", question: id });
+      answers[id] = values[0];
+    }
+    for (const key of new Set(data ? [...data.keys()] : [])) {
+      const id = key.slice(2);
+      if (!key.startsWith("n_") || types.get(id) !== "multiple" || data?.get(key) !== "1") continue;
+      if ((answers[id]?.length ?? 0) > 0) return fail(400, { error: "approval_none_conflict", question: id });
+      answers[id] = [];
     }
     // A page loaded before the questions had their own fields posts `choice`, which is the answer of a poll of one question.
     const legacy = data?.get("choice");

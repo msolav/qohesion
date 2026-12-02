@@ -6,6 +6,8 @@
   import RollStrip from "#lib/components/RollStrip.svelte";
   import { consoleMessages, errorText, fill, rulesSentence } from "#lib/i18n/console.js";
   import { optionLabel } from "#lib/option-labels.js";
+  import { guideMessages } from "#lib/i18n/guide.js";
+  import { methodOfType, type QuestionType } from "#lib/methods.js";
   import { maskedListWarning } from "#lib/disclosure.js";
   import { liveResultsWarning } from "#lib/results-rules.js";
   import { formatMoment } from "#lib/zoned.js";
@@ -14,6 +16,8 @@
   let { data, form }: PageProps = $props();
   const m = $derived(consoleMessages[data.locale]);
   const poll = $derived(data.poll);
+  /** The names of the methods the questions are counted by, each once. */
+  const methodNames = $derived([...new Set(poll.questions.map((q) => guideMessages[data.locale].methods.list[methodOfType(q.type as QuestionType)].name))]);
   const at = (iso: string) => formatMoment(iso, data.locale, data.timeZone);
   const warn = $derived(liveResultsWarning(poll.timing, data.rollSize));
   const warnMasked = $derived(poll.anonymity === "named" && maskedListWarning(poll.disclosure, data.rollSize));
@@ -94,6 +98,13 @@
     <ul class="cx-tags gap">
       {#each poll.options as option (option.id)}<li>{optionLabel(data.locale, option)}</li>{/each}
     </ul>
+    {#each poll.questions.slice(1) as q (q.id)}
+      <p class="asked gap">{q.prompt}</p>
+      <ul class="cx-tags gap">
+        {#each q.options as option (option.id)}<li>{optionLabel(data.locale, option)}</li>{/each}
+      </ul>
+    {/each}
+    <p class="gap"><b>{m.build.reviewMethod}</b><br />{methodNames.join(" · ")}</p>
     <p class="gap"><b>{m.seal.protection}</b><br />{poll.encrypted ? m.seal.sealed.title : m.seal.none.title}</p>
     <p class="gap"><b>{m.poll.resultsRule}</b><br />{m.resultsStatement[poll.timing][poll.audience]}</p>
     {#if rulesSentence(m, poll.rules)}<p class="gap">{rulesSentence(m, poll.rules)}</p>{/if}

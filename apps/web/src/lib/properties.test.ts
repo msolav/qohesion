@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { guideMessages, TOPIC_IDS } from "./i18n/guide.js";
-import { METHODS, METHOD_IDS } from "./methods.js";
+import { METHODS, METHOD_IDS, methodOfType } from "./methods.js";
 import { learnHref, propertiesOf, typeOfOptions, type PropertyInput } from "./properties.js";
 
 const base: PropertyInput = {
@@ -101,6 +101,22 @@ describe("propertiesOf", () => {
   it("describes a poll of several questions by their number", () => {
     const rows = propertiesOf("en", { ...base, questionTypes: ["yes-no", "single", "single"] });
     expect(rows[0]?.badges).toEqual(["3 questions"]);
+  });
+  it("names approval voting for a question of that type, with its own icon and a link to its method", () => {
+    for (const locale of ["fr", "en"] as const) {
+      const row = propertiesOf(locale, { ...base, questionTypes: ["multiple"] })[0];
+      expect(row?.icon).toBe("tickList");
+      expect(row?.badges[0]).toBe(locale === "en" ? "Approval voting" : "Vote par approbation");
+      expect(row?.learn).toEqual({ page: "methods", anchor: "approval" });
+    }
+    expect(propertiesOf("en", { ...base, questionTypes: ["single"] })[0]?.icon).toBe("flag");
+    expect(propertiesOf("en", { ...base, questionTypes: ["yes-no"] })[0]?.icon).toBe("check");
+  });
+  it("lists approval among the built methods, and the guide says so", () => {
+    expect(METHODS.find((m) => m.id === "approval")?.state).toBe("built");
+    expect(METHODS.filter((m) => m.state === "built").map((m) => m.id)).toEqual(["yes-no", "single", "approval"]);
+    expect(methodOfType("multiple")).toBe("approval");
+    expect(methodOfType("single")).toBe("single");
   });
   it("links each property to a page that exists", () => {
     const rows = propertiesOf("en", { ...base, anonymity: "named", disclosure: { name: "full", email: "full" }, publishCount: true, approval: { badge: "x", lines: ["x"] } });

@@ -41,7 +41,7 @@ export interface ConsoleMessages {
   };
   readonly form: {
     readonly newTitle: string; readonly editTitle: string; readonly pollTitle: string; readonly pollTitleHelp: string; readonly question: string; readonly questionHelp: string; readonly details: string; readonly detailsHelp: string;
-    readonly kind: string; readonly kindYesNo: string; readonly kindYesNoText: string; readonly kindChoice: string; readonly kindChoiceText: string;
+    readonly kind: string; readonly kindYesNo: string; readonly kindYesNoText: string; readonly kindChoice: string; readonly kindChoiceText: string; readonly kindMultiple: string; readonly kindMultipleText: string;
     readonly options: string; readonly optionsHelp: string; readonly optionN: string; readonly addOption: string;
     readonly results: string; readonly resultsHelp: string; readonly timing: string; readonly audience: string; readonly timingNames: Names<ResultsTiming>; readonly audienceNames: Names<ResultsAudience>;
     readonly template: string; readonly templateSeed: string; readonly templateBallot: string;
@@ -86,6 +86,7 @@ export interface ConsoleMessages {
     readonly finalTitle: string; readonly ledger: string; readonly ledgerText: string; readonly root: string; readonly size: string; readonly receipts: string;
     readonly check: string; readonly checkHelp: string; readonly checkSubmit: string; readonly checkFound: string; readonly checkNotFound: string; readonly checkPosition: string; readonly checkProof: string;
     readonly ledgerNotYet: string; readonly share: string; readonly winner: string; readonly tie: string; readonly noBallots: string;
+    readonly ballots: string; readonly approvals: string; readonly tieApproval: string; readonly noApproval: string; readonly blank: string; readonly shareApproval: string;
   };
   readonly history: { readonly title: string; readonly empty: string; readonly actions: Readonly<Record<string, string>> };
   readonly space: {
@@ -105,6 +106,7 @@ export interface ConsoleMessages {
     readonly namedValue: string; readonly namedNote: string; readonly namedWho: Readonly<Record<ResultsAudience, string>>; readonly cancelledTitle: string; readonly cancelledText: string;
     readonly yourVote: string; readonly changeAllowed: string; readonly changeFinal: string; readonly opensOn: string; readonly alreadyVotedChange: string; readonly alsoCloses: string; readonly ruleVotes: string; readonly ruleTurnout: string; readonly ruleEveryone: string; readonly ruleMajority: string; readonly rulePercent: string; readonly or: string;
     readonly ballotType: string; readonly ballotValue: string; readonly ballotNote: string; readonly submit: string; readonly legend: string; readonly problem: string;
+    readonly tickHelp: string; readonly noneOption: string; readonly noneChosen: string;
     readonly doneTitle: string; readonly doneText: string; readonly doneLabel: string; readonly doneResults: string;
     readonly receiptCopy: string; readonly receiptCopied: string; readonly receiptSave: string; readonly receiptMail: string; readonly receiptMailSent: string; readonly receiptMailKept: string; readonly receiptMailSecret: string; readonly receiptFile: string;
     readonly votedTitle: string; readonly votedText: string; readonly closedTitle: string; readonly closedText: string; readonly notOpenTitle: string; readonly notOpenText: string;
@@ -112,7 +114,7 @@ export interface ConsoleMessages {
   };
   readonly build: {
     readonly needLanguages: string; readonly needOptionLanguages: string;
-    readonly moreQuestions: string; readonly moreQuestionsHelp: string; readonly questionN: string; readonly addQuestion: string; readonly removeQuestion: string; readonly moveQuestionUp: string; readonly moveQuestionDown: string; readonly thresholdOneQuestion: string; readonly moreCount: string;
+    readonly moreQuestions: string; readonly moreQuestionsHelp: string; readonly questionN: string; readonly addQuestion: string; readonly removeQuestion: string; readonly moveQuestionUp: string; readonly moveQuestionDown: string; readonly thresholdOneQuestion: string; readonly thresholdApproval: string; readonly moreCount: string; readonly reviewMethod: string;
     readonly follow: string; readonly customize: string; readonly stepsLabel: string; readonly step: string; readonly stepNames: Readonly<Record<"template" | "question" | "choices" | "results" | "closing" | "review", string>>; readonly settingsTitle: string;
     readonly next: string; readonly back: string; readonly change: string; readonly reviewLead: string;
     readonly optionsKeys: string; readonly styleOpen: string; readonly styleTitle: string; readonly iconLabel: string; readonly colorLabel: string; readonly fillLabel: string; readonly fillHelp: string; readonly fillOutline: string; readonly fillSolid: string; readonly styleDefault: string;
@@ -247,6 +249,8 @@ const en: ConsoleMessages = {
     kindYesNoText: "A proposal to adopt or reject. Three fixed choices.",
     kindChoice: "One choice among several",
     kindChoiceText: "Participants choose one option from a list you write.",
+    kindMultiple: "Approval",
+    kindMultipleText: "Participants tick every option accepted, or none. The option with the most approvals leads.",
     options: "Options",
     optionsHelp: "Two to twelve options. Empty lines are ignored.",
     optionN: "Option {n}",
@@ -517,6 +521,12 @@ const en: ConsoleMessages = {
     winner: "Most votes",
     tie: "Tie",
     noBallots: "No ballot was cast.",
+    ballots: "Ballots",
+    approvals: "approvals",
+    tieApproval: "Tie for the most approvals",
+    noApproval: "No option was approved on any ballot.",
+    blank: "Ballots approving no option",
+    shareApproval: "Share of ballots that approve the option",
   },
   history: {
     title: "History",
@@ -637,6 +647,9 @@ const en: ConsoleMessages = {
     ballotNote: "The ballot is recorded without your name.",
     submit: "Submit the ballot",
     legend: "Your choice",
+    tickHelp: "Tick every option approved. Tick None of these to approve no option.",
+    noneOption: "None of these",
+    noneChosen: "No option approved",
     problem: "The ballot was not recorded.",
     doneTitle: "Ballot recorded",
     doneText: "Your ballot is recorded. Keep the receipt code. After the poll closes, you can use it to find your ballot in the ledger. The code does not show your choice.",
@@ -669,7 +682,9 @@ const en: ConsoleMessages = {
     moveQuestionUp: "Move question {n} up",
     moveQuestionDown: "Move question {n} down",
     thresholdOneQuestion: "A threshold rule needs a poll with one question.",
+    thresholdApproval: "A threshold rule does not apply to approval. An option past the threshold can still be passed by another before the close.",
     moreCount: "{n} more questions",
+    reviewMethod: "Method",
     stepsLabel: "Steps",
     step: "Step {n} of {total}",
     follow: "Settings follow the template: {name}.",
@@ -920,6 +935,10 @@ const en: ConsoleMessages = {
     answers_incomplete: "Every question needs an answer.",
     ballot_too_large: "This ballot is too large to be sealed.",
     rules_need_one_question: "A threshold rule needs a poll with one question.",
+    rules_not_for_approval: "A threshold rule does not apply to approval voting. An option past the threshold can still be passed by another before the close. Remove the threshold, or choose one choice among several.",
+    approval_unanswered: "Tick every option approved, or tick None of these.",
+    approval_none_conflict: "None of these cannot be ticked with an option. Tick either.",
+    duplicate_option: "An option was ticked twice.",
     questions_too_many: "A poll can have up to 20 questions.",
     options_too_many_total: "A poll can have up to 100 options in all.",
     roll_scheduled: "The roll is fixed once the poll is scheduled. Take the scheduling back to change it.",
@@ -1050,6 +1069,8 @@ const fr: ConsoleMessages = {
     kindYesNoText: "Une proposition à adopter ou à rejeter. Trois choix fixes.",
     kindChoice: "Un choix parmi plusieurs",
     kindChoiceText: "Les participants choisissent une option dans une liste rédigée par l’administration.",
+    kindMultiple: "Approbation",
+    kindMultipleText: "Les participants cochent chaque option acceptée, ou aucune. L’option qui a le plus d’approbations est en tête.",
     options: "Options",
     optionsHelp: "De deux à douze options. Les lignes vides sont ignorées.",
     optionN: "Option {n}",
@@ -1320,6 +1341,12 @@ const fr: ConsoleMessages = {
     winner: "Le plus de votes",
     tie: "Égalité",
     noBallots: "Aucun bulletin n’a été déposé.",
+    ballots: "Bulletins",
+    approvals: "approbations",
+    tieApproval: "Égalité pour le plus d’approbations",
+    noApproval: "Aucune option n’a été approuvée sur aucun bulletin.",
+    blank: "Bulletins qui n’approuvent aucune option",
+    shareApproval: "Part des bulletins qui approuvent l’option",
   },
   history: {
     title: "Historique",
@@ -1440,6 +1467,9 @@ const fr: ConsoleMessages = {
     ballotNote: "Le bulletin est enregistré sans votre nom.",
     submit: "Déposer le bulletin",
     legend: "Votre choix",
+    tickHelp: "Cocher chaque option approuvée. Cocher Aucune de ces options pour n’en approuver aucune.",
+    noneOption: "Aucune de ces options",
+    noneChosen: "Aucune option approuvée",
     problem: "Le bulletin n’a pas été enregistré.",
     doneTitle: "Bulletin enregistré",
     doneText: "Votre bulletin est enregistré. Conserver le code de reçu. Après la fermeture du scrutin, il permet de retrouver le bulletin dans le registre. Le code ne montre pas votre choix.",
@@ -1472,7 +1502,9 @@ const fr: ConsoleMessages = {
     moveQuestionUp: "Monter la question {n}",
     moveQuestionDown: "Descendre la question {n}",
     thresholdOneQuestion: "Une règle de seuil demande un scrutin à une seule question.",
+    thresholdApproval: "Une règle de seuil ne s’applique pas à l’approbation. Une option au-delà du seuil peut encore être dépassée par une autre avant la fermeture.",
     moreCount: "{n} autres questions",
+    reviewMethod: "Mode de scrutin",
     stepsLabel: "Étapes",
     step: "Étape {n} de {total}",
     follow: "Les paramètres suivent le modèle: {name}.",
@@ -1723,6 +1755,10 @@ const fr: ConsoleMessages = {
     answers_incomplete: "Chaque question demande une réponse.",
     ballot_too_large: "Ce bulletin est trop volumineux pour être scellé.",
     rules_need_one_question: "Une règle de seuil demande un scrutin à une seule question.",
+    rules_not_for_approval: "Une règle de seuil ne s’applique pas au vote par approbation. Une option au-delà du seuil peut encore être dépassée par une autre avant la fermeture. Retirer le seuil, ou choisir un choix parmi plusieurs.",
+    approval_unanswered: "Cocher chaque option approuvée, ou cocher Aucune de ces options.",
+    approval_none_conflict: "Aucune de ces options ne peut être cochée avec une option. Cocher l’une ou l’autre.",
+    duplicate_option: "Une option a été cochée deux fois.",
     questions_too_many: "Un scrutin peut avoir jusqu’à 20 questions.",
     options_too_many_total: "Un scrutin peut avoir jusqu’à 100 options en tout.",
     roll_scheduled: "La liste est fixée une fois le scrutin planifié. Annuler la planification pour la modifier.",

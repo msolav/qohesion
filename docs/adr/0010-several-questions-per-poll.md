@@ -119,7 +119,7 @@ The pages are those of ADR 0008 section 6, and that section is not amended: intr
 ## Open questions
 
 1. Whether a question can be optional, and whether a skipped question is stored as an explicit `null`. Every question is required in this ADR.
-2. The block size for kinds that need more than 254 bytes, and whether the size is chosen from the question types when the poll opens.
+2. The block size for kinds that need more than 254 bytes, and whether the size is chosen from the question types when the poll opens. Answered in [ADR 0011](0011-voting-methods.md) section 8: the size is computed from the poll's questions and options, 256 bytes up to 254 bytes of text and a multiple of 256 above, so it never depends on an answer.
 3. Whether the `sessionStorage` mirror clears on leaving the page. Clearing on `pagehide` also clears on reload, which defeats the purpose of the mirror. A narrower rule would clear when the navigation is not a reload.
 4. Whether a threshold on one named question (single or yes-no only) is wanted, and the wording of the rules page when it is.
 5. Whether the combination warning should become a refusal above a roll size.

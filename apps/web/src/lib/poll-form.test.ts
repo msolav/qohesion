@@ -35,6 +35,31 @@ describe("poll form", () => {
     expect(input.translations.questions?.["q3"]?.question).toEqual({ fr: "Adopter?", en: "Adopt?" });
   });
 
+  it("reads an approval poll: the kind multiple, with its options and their texts", () => {
+    const input = parsePollForm(form([
+      ["languages", "en"], ["languages", "fr"], ["default_language", "en"], ["title_en", "T"], ["title_fr", "T"], ["question_en", "Days?"], ["question_fr", "Jours?"], ["kind", "multiple"],
+      ["option_en", "Monday"], ["option_fr", "Lundi"], ["option_icon", ""], ["option_color", ""], ["option_en", "Tuesday"], ["option_fr", "Mardi"], ["option_icon", "star"], ["option_color", "green"],
+    ]));
+    expect(input.kind).toBe("multiple");
+    expect(input.options).toEqual([{ label: "Monday", icon: null, color: null }, { label: "Tuesday", icon: "star", color: "green" }]);
+    expect(input.translations.options).toEqual([{ en: "Monday", fr: "Lundi" }, { en: "Tuesday", fr: "Mardi" }]);
+  });
+
+  it("reads an approval question after the first, and drops an empty card of that kind", () => {
+    const input = parsePollForm(form([
+      ["languages", "fr"], ["title_fr", "T"], ["question_fr", "Q1"], ["kind", "yes-no"],
+      ["question_order", "4"], ["question_order", "6"],
+      ["q4_kind", "multiple"], ["q4_question_fr", "Salles?"], ["q4_option_fr", "Hall"], ["q4_option_fr", "Jardin"], ["q4_option_icon", ""], ["q4_option_color", ""], ["q4_option_icon", ""], ["q4_option_color", ""],
+      ["q6_kind", "multiple"], ["q6_question_fr", ""], ["q6_option_fr", ""],
+    ]));
+    expect(input.extraQuestions?.map((q) => [q.type, q.prompt, q.options.map((o) => o.label)])).toEqual([["multiple", "Salles?", ["Hall", "Jardin"]]]);
+    expect(input.translations.questions?.["q2"]?.options).toEqual([{ fr: "Hall" }, { fr: "Jardin" }]);
+  });
+
+  it("takes an unknown kind for a yes-no question", () => {
+    expect(parsePollForm(form([["kind", "approval"]])).kind).toBe("yes-no");
+  });
+
   it("has no extra questions without a question order", () => {
     expect(parsePollForm(form([["title", "x"]])).extraQuestions).toBeUndefined();
   });

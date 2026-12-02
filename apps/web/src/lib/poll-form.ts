@@ -12,6 +12,10 @@ import { DEFAULT_THEME, isTheme } from "./theme.js";
 import { DEFAULT_TIME_ZONE, zonedToUtc } from "./zoned.js";
 import type { CloseRules } from "./close-rules.js";
 
+/** The kind of the first question as the form names it: `choice` is one choice among several, `multiple` is approval voting. */
+const kindOfField = (value: string): PollInput["kind"] => (value === "choice" ? "choice" : value === "multiple" ? "multiple" : "yes-no");
+const typeOfField = (value: string): ExtraQuestionInput["type"] => (value === "choice" ? "single" : value === "multiple" ? "multiple" : "yes-no");
+
 const text = (data: FormData, name: string): string => {
   const value = data.get(name);
   return typeof value === "string" ? value : "";
@@ -63,15 +67,15 @@ export function parseExtraQuestions(data: FormData, languages: readonly Lang[]):
   for (const raw of data.getAll("question_order")) {
     if (typeof raw !== "string" || !/^\d{1,3}$/.test(raw)) continue;
     const prefix = `q${raw}_`;
-    const type = text(data, `${prefix}kind`) === "choice" ? "single" : "yes-no";
+    const type = typeOfField(text(data, `${prefix}kind`));
     const prompt = text(data, def ? `${prefix}question_${def}` : `${prefix}question`);
     const rows = parseOptionRows(data, languages, prefix);
     if (prompt.trim() === "" && (type === "yes-no" || rows.options.length === 0)) continue;
-    questions.push({ type, prompt, options: type === "single" ? rows.options : [] });
+    questions.push({ type, prompt, options: type === "yes-no" ? [] : rows.options });
     if (def) {
       texts[`q${questions.length + 1}`] = {
         question: Object.fromEntries(languages.map((l) => [l, text(data, `${prefix}question_${l}`)])),
-        options: type === "single" ? rows.texts : [],
+        options: type === "yes-no" ? [] : rows.texts,
       };
     }
   }
@@ -104,7 +108,7 @@ export function parsePollForm(data: FormData, timeZone: string = DEFAULT_TIME_ZO
   const languages = chosen.length === 0 ? [] : isLang(wantedDefault) && chosen.includes(wantedDefault) ? [wantedDefault, ...chosen.filter((l) => l !== wantedDefault)] : chosen;
   const def = languages[0];
   const pick = (name: string): string => text(data, def ? `${name}_${def}` : name);
-  const kind = text(data, "kind") === "choice" ? "choice" : "yes-no";
+  const kind = kindOfField(text(data, "kind"));
   const rows = parseOptionRows(data, languages);
   const extra = parseExtraQuestions(data, languages);
   const translations: Translations = def
@@ -113,7 +117,7 @@ export function parsePollForm(data: FormData, timeZone: string = DEFAULT_TIME_ZO
         title: Object.fromEntries(languages.map((l) => [l, text(data, `title_${l}`)])),
         question: Object.fromEntries(languages.map((l) => [l, text(data, `question_${l}`)])),
         description: Object.fromEntries(languages.map((l) => [l, text(data, `description_${l}`)])),
-        options: kind === "choice" ? rows.texts : [],
+        options: kind !== "yes-no" ? rows.texts : [],
         ...(extra.questions.length > 0 ? { questions: extra.texts } : {}),
       }
     : { languages: [], title: {}, question: {}, description: {}, options: [] };

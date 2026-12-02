@@ -185,6 +185,32 @@ check("a ballot missing an answer is refused", partial.status === 400);
 const manyCast = await anonymous.send(`/v/${manyTokens[0]}`, { method: "POST", form: { a_q1: "for", a_q2: "o2" } });
 check("a ballot with every answer gets one receipt", /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/.test(manyCast.text) && manyCast.text.includes("2"));
 
+// Approval voting: every option ticked is one approval, "None of these" is ticked on purpose, and bars are shares of the ballots.
+const approvalForm = [["title", "Approval poll"], ["question", "Which days suit the meeting?"], ["kind", "multiple"], ["option", "Monday"], ["option", "Tuesday"], ["option", "Wednesday"], ["option_icon", ""], ["option_color", ""], ["option_icon", ""], ["option_color", ""], ["option_icon", ""], ["option_color", ""], ["timing", "live"], ["audience", "voters"], ["theme", "ballot-paper"], ["closes_at", closing], ["paged", "yes"]];
+const approval = await admin.send("/console/polls/new", { method: "POST", form: approvalForm });
+const approvalId = /\/console\/polls\/([a-z0-9]+)\/roll/.exec(approval.location)?.[1];
+check("an approval poll is created", Boolean(approvalId), approval.location);
+const approvalThreshold = await admin.send("/console/polls/new", { method: "POST", form: [...approvalForm, ["rule_threshold", "majority"]] });
+check("a threshold closing rule is refused for approval", approvalThreshold.status === 400 || !/\/console\/polls\/[a-z0-9]+\/roll/.test(approvalThreshold.location));
+await admin.send(`/console/polls/${approvalId}/roll?/add`, { method: "POST", form: { addresses: "p1@example.com\np2@example.com\np3@example.com\np4@example.com" } });
+const approvalTokens = [...new Set([...(await admin.send(`/console/polls/${approvalId}/roll`)).text.matchAll(/\/v\/([0-9A-Z]{24})/g)].map((m) => m[1]))];
+await admin.send(`/console/polls/${approvalId}?/open`, { method: "POST", form: {} });
+const approvalBallot = await anonymous.send(`/v/${approvalTokens[0]}?view=all`);
+check("the ballot shows a checkbox for each option and None of these", (approvalBallot.text.match(/type="checkbox" name="a_q1"/g) ?? []).length === 3 && approvalBallot.text.includes('name="n_q1"'));
+const nothing = await anonymous.send(`/v/${approvalTokens[0]}`, { method: "POST", form: {} });
+check("a form with nothing ticked is refused", nothing.status === 400);
+const both = await anonymous.send(`/v/${approvalTokens[0]}`, { method: "POST", form: { a_q1: "o1", n_q1: "1" } });
+check("None of these with an option is refused", both.status === 400);
+for (const [i, ticked] of [[0, ["o1", "o2"]], [1, ["o2"]]]) {
+  const response = await anonymous.send(`/v/${approvalTokens[i]}`, { method: "POST", form: ticked.map((v) => ["a_q1", v]) });
+  check(`ballot ${i + 1} approving ${ticked.join(" and ")} gets a receipt`, /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/.test(response.text));
+}
+const blank = await anonymous.send(`/v/${approvalTokens[2]}`, { method: "POST", form: { n_q1: "1" } });
+check("a ballot that approves no option gets a receipt", /[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}/.test(blank.text));
+const approvalResults = await admin.send(`/api/results/${approvalId}`);
+const approvalJson = JSON.parse(approvalResults.text);
+check("the results count approvals for each option, the ballots, and the ballots approving none", approvalJson.ballots === 3 && approvalJson.questions?.[0]?.counts?.o1 === 1 && approvalJson.questions?.[0]?.counts?.o2 === 2 && approvalJson.questions?.[0]?.blank === 1, approvalResults.text);
+
 // A sealed poll: ballots are encrypted, totals stay hidden, and the count needs the counting key.
 const sealed = await admin.send("/console/polls/new", { method: "POST", form: { title: "Sealed poll", question: "Do you agree?", kind: "yes-no", timing: "close", audience: "voters", theme: "ballot-paper", closes_at: closing, encryption: "sealed" } });
 const sealedId = /\/console\/polls\/([a-z0-9]+)\/roll/.exec(sealed.location)?.[1];

@@ -20,10 +20,10 @@
     <h1 class="results-title">{data.poll.title}</h1>
     {#if data.results}
       {#key data.poll.status}
-        <ResultsPanel locale={data.locale} pollId={data.poll.id} options={data.poll.options} timing={data.poll.timing} audience={data.poll.audience} markFill={data.poll.markFill} initial={data.results} {token} />
+        <ResultsPanel locale={data.locale} pollId={data.poll.id} options={data.poll.options} questions={data.poll.questions} timing={data.poll.timing} audience={data.poll.audience} markFill={data.poll.markFill} initial={data.results} {token} />
       {/key}
     {/if}
-    {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={data.poll.options} pollId={data.poll.id} token={token} />{/if}
+    {#if data.publication}<PublicationPanel locale={data.locale} publication={data.publication} options={data.poll.options} questions={data.poll.questions} pollId={data.poll.id} token={token} />{/if}
 {#if data.ledger}<LedgerPanel locale={data.locale} ledger={data.ledger} check={form?.check ?? null} />{/if}
     <p class="results-back"><a href="/v/{token}">← {m.common.back}</a></p>
   </section>

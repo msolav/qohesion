@@ -32,6 +32,29 @@ describe("multiple choice", () => {
   });
 });
 
+describe("approval: a multiple choice question with no limit", () => {
+  // Approval voting (ADR 0011): any subset of the options, none included. The application leaves the question optional and asks for the empty answer itself.
+  const q: Question = { id: "q", type: "multiple", label, options, required: false };
+  it("accepts any subset, in any order, of every size", () => {
+    expect(codes(q, [])).toEqual([]);
+    expect(codes(q, ["against"])).toEqual([]);
+    expect(codes(q, ["abstain", "for"])).toEqual([]);
+    expect(codes(q, ["for", "against", "abstain"])).toEqual([]);
+  });
+  it("accepts the empty list as an answer and a missing answer alike when optional", () => {
+    expect(codes(q, undefined)).toEqual([]);
+  });
+  it("refuses an option that is not listed, an option twice and a text in place of a list", () => {
+    expect(codes(q, ["for", "nope"])).toEqual(["unknown_option"]);
+    expect(codes(q, ["for", "for"])).toEqual(["duplicate_option"]);
+    expect(codes(q, "for")).toEqual(["invalid_type"]);
+    expect(codes(q, [1] as unknown as string[])).toEqual(["invalid_type"]);
+  });
+  it("refuses the empty list when the question is required", () => {
+    expect(codes({ ...q, required: true }, [])).toEqual(["required"]);
+  });
+});
+
 describe("text and number", () => {
   it("limits text length", () => {
     const q: Question = { id: "t", type: "text", label, maxLength: 5 };
