@@ -100,7 +100,7 @@ export interface ConsoleMessages {
     readonly joinTitle: string; readonly joinHelp: string; readonly joinAddress: string; readonly joinCode: string; readonly joinSubmit: string;
     readonly stopTitle: string; readonly stopHelp: string; readonly stopSubmit: string; readonly stopDoneTitle: string; readonly stopDoneText: string; readonly stopTooMany: string; readonly joinSentTitle: string; readonly joinSentText: string; readonly joinClosedText: string; readonly joinNotYet: string; readonly joinDomains: string;
     readonly whoTitle: string; readonly whoHelp: string; readonly whoName: string; readonly whoReference: string; readonly whoOptional: string;
-    readonly lede: string; readonly untitled: string; readonly facts: string; readonly closes: string; readonly noClose: string; readonly roll: string; readonly rollValue: string; readonly rollOne: string; readonly rollNote: string; readonly results: string;
+    readonly lede: string; readonly ledeMultiple: string; readonly untitled: string; readonly facts: string; readonly closes: string; readonly noClose: string; readonly roll: string; readonly rollValue: string; readonly rollOne: string; readonly rollNote: string; readonly results: string;
     readonly cancelledDetail: string; readonly cancelledDetailNone: string; readonly doneChange: string;
     readonly questionOf: string; readonly summaryTitle: string; readonly changeAnswer: string; readonly doneMany: string; readonly rollFixed: string; readonly rollLate: string; readonly stepOf: string; readonly start: string; readonly rulesTitle: string; readonly agree: string; readonly next: string; readonly back: string; readonly confirmTitle: string; readonly confirmChoice: string; readonly confirmFinal: string; readonly confirmSubmit: string; readonly showAll: string; readonly pickFirst: string; readonly doneDeadline: string; readonly addToCalendar: string; readonly calendarSummary: string; readonly calendarAlarm: string; readonly calendarNote: string; readonly introClose: string;
     readonly namedValue: string; readonly namedNote: string; readonly namedWho: Readonly<Record<ResultsAudience, string>>; readonly cancelledTitle: string; readonly cancelledText: string;
@@ -589,7 +589,7 @@ const en: ConsoleMessages = {
     whoName: "Name",
     whoReference: "Reference",
     whoOptional: "optional",
-    lede: "Choose one option, then submit the ballot.", untitled: "Untitled poll",
+    lede: "Choose one option, then submit the ballot.", ledeMultiple: "Tick every option approved, then submit the ballot.", untitled: "Untitled poll",
     facts: "How this vote works",
     closes: "Closes",
     noClose: "When an administrator closes it",
@@ -1409,7 +1409,7 @@ const fr: ConsoleMessages = {
     whoName: "Nom",
     whoReference: "Référence",
     whoOptional: "facultatif",
-    lede: "Choisir une option, puis déposer le bulletin.", untitled: "Scrutin sans titre",
+    lede: "Choisir une option, puis déposer le bulletin.", ledeMultiple: "Cocher chaque option approuvée, puis déposer le bulletin.", untitled: "Scrutin sans titre",
     facts: "Fonctionnement de ce vote",
     closes: "Fermeture",
     noClose: "Quand l’administration le ferme",
